@@ -1,9 +1,19 @@
-﻿__pycache__/
+# Python
+__pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.venv/
+venv/
+
+# Notebooks / OS
+.ipynb_checkpoints/
+.DS_Store
+
+# Generated locally / in Colab (not committed)
 data/*.npz
 models/*.pt
 plots/*.png
 
+# Local reference material
 reference/

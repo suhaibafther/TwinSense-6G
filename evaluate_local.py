@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import numpy as np
 import torch
 import torch.nn as nn
@@ -63,7 +63,11 @@ def main():
     state_dict = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
 
     model = PCGATModel()
-    model.load_state_dict(state_dict, strict=False)
+    result = model.load_state_dict(state_dict, strict=False)
+    if result.missing_keys or result.unexpected_keys:
+        print("WARNING: checkpoint does not fully match PCGATModel")
+        print("  Missing keys   :", result.missing_keys)
+        print("  Unexpected keys:", result.unexpected_keys)
     model.eval()
 
     data = np.load(args.data)
@@ -78,6 +82,8 @@ def main():
 
     mean_x = X_rays[tr_mask].mean(axis=(0, 1), keepdims=True)
     std_x = X_rays[tr_mask].std(axis=(0, 1), keepdims=True) + 1e-6
+    if te_mask.sum() == 0:
+        raise SystemExit("No Split 1 samples found in dataset.")
     x_te = torch.tensor((X_rays[te_mask] - mean_x) / std_x, dtype=torch.float32)
 
     with torch.no_grad():
