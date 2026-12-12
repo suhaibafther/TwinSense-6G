@@ -1,5 +1,5 @@
 # Versions below are the ones this repo's tests were run with. Loosen them if you prefer.
 torch==2.15.0
 numpy==2.5.3
-scipy==1.18.1   # not used by the current code; kept for downstream analysis
+scipy==1.18.1   # exact McNemar test in src/stats_eval.py
 pytest==9.1.1

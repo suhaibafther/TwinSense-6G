@@ -2,6 +2,18 @@
 import numpy as np
 import torch
 
+# ---- X_rays feature columns (shape: samples x rays x 7) ------------------------------------
+# COL_DELAY / COL_DOPPLER / COL_BOUNCES are the three columns the model's physics bias uses,
+# in the order [0, 4, 2] that the released checkpoints were trained with (per the paper draft).
+# VERIFY these against how your dataset was generated, including units (e.g. delay in s vs ns).
+COL_DELAY = 0
+COL_DOPPLER = 2
+COL_BOUNCES = 4
+# The remaining columns (1, 3, 5, 6) are not identified in this repo. Fill these in if you want
+# to use them; no current code reads them.
+COL_GAIN_DB = None
+COL_AZ_RAD = None
+
 
 def load_npz(path):
     d = np.load(path)

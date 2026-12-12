@@ -19,11 +19,12 @@ Input ``x`` has shape ``(batch, n_rays, 7)``: one node per multipath ray.
 
 ``use_phys=False`` removes the prior (used for the physics-bias ablation).
 """
-import torch
 import torch.nn as nn
 
+from src.common import COL_BOUNCES, COL_DELAY, COL_DOPPLER
+
 N_FEATURES = 7
-PHYS_COLS = [0, 4, 2]  # delay, bounces, doppler (per the paper draft; verify for your data)
+PHYS_COLS = [COL_DELAY, COL_BOUNCES, COL_DOPPLER]  # = [0, 4, 2]; delay, bounces, doppler
 PHYS_SCALE = 0.1
 
 

@@ -27,15 +27,25 @@ python evaluate_local.py
 ## Zero-Shot Results (Unseen Intersection B / Split 1, 150 Samples)
 Mean L2 Pos Err is the mean Euclidean (L2) distance between predicted and true position.
 
-| Model | Median Pos Err | Mean L2 Pos Err | Mean Vel Err | Handover Acc |
+| Model | Median L2 Pos Err (m) | Mean L2 Pos Err (m) | Mean Vel Err (m/s) | Handover Acc |
 | :--- | :---: | :---: | :---: | :---: |
 | Baseline MLP | 7.24 m | 7.01 m | 3.99 m/s | 90.7% |
 | PC-GAT (Baseline) | 6.40 m | 6.37 m | 2.33 m/s | 92.0% |
 | **PC-GAT (Cosine LR + Tuned Loss, Colab)** | **4.93 m** | **5.06 m** | **3.23 m/s** | **94.0%** |
 | **PC-GAT (`pc_gat_twinsense_tuned.pt`, Local CPU)** | **4.98 m** | **5.11 m** | **3.15 m/s** | **94.0%** |
-| PC-GAT multi-seed (`python -m src.train`, mean ± std) | _pending_ | _pending_ | _pending_ | _pending_ |
 
-All rows above are single runs on one split. The multi-seed row is a placeholder until `src.train` has been run with several seeds; its results are saved to `results/multiseed.json`.
+All rows above are verified single runs on one split.
+
+### Multi-seed and classical baseline (to be filled in after running the scripts)
+Run `python -m src.train --seeds 0 1 2 3 4` (writes `results/multiseed.json`) and `python -m src.classical_baseline` (writes `results/classical_baseline.json`), then copy the printed values here.
+
+| Model | Median L2 Pos Err (m) | Mean L2 Pos Err (m) | Mean Vel Err (m/s) | Handover Acc (%) |
+| :--- | :---: | :---: | :---: | :---: |
+| PC-GAT retrained, 5 seeds (mean ± std) | TBD ± TBD | TBD ± TBD | TBD ± TBD | TBD ± TBD |
+| Ridge regression on ray features (classical baseline) | TBD | TBD | TBD | TBD |
+
+### Confidence intervals
+`python -m src.stats_eval` computes 10,000-resample 95% percentile bootstrap CIs for median L2 position error, mean L2 position error and handover accuracy over the 150 test samples. With `--baseline-preds` (an `.npz` exported from the MLP baseline, same sample order) it also reports a paired bootstrap difference and an exact two-sided McNemar test for handover accuracy. Results go to `results/stats.json`. These quantify sampling uncertainty on this one test set; they do not show generalisation to other intersections.
 
 ## Physics-Bias Ablation (Unseen Intersection B / Split 1)
 | Variant | Median Pos Err | Mean L2 Pos Err |
@@ -44,7 +54,7 @@ All rows above are single runs on one split. The multi-seed row is a placeholder
 | WITHOUT Physics Bias | 5.80 m | 5.74 m |
 
 ## Model
-`src/model.py` holds the PC-GAT architecture. Each multipath ray is a node with 7 features. A learned projection of three of them (delay, bounce count, Doppler) is added, scaled by 0.1, to each ray's hidden state in both attention blocks. The prior enters the residual stream, not the attention logits, and it is per-ray rather than pairwise. Mean-pooled ray features feed three heads: position, velocity and a handover logit. `use_phys=False` disables the prior for the ablation.
+`src/model.py` holds the PC-GAT architecture. Each multipath ray is a node with 7 features. A learned projection of three of them (propagation delay, bounce count, Doppler) is scaled by 0.1 and added to each ray's hidden state in both attention blocks: `h <- LayerNorm(h + MHA(h) + 0.1 * proj(delay, bounces, Doppler))`. It is a per-ray bias on the residual stream. It is not a pairwise term and it is not added to the attention logits. Mean-pooled ray features feed three heads: position, velocity and a handover logit. `use_phys=False` disables the prior for the ablation.
 
 ## Training and Multi-Seed Evaluation
 ```bash
@@ -65,9 +75,11 @@ python scripts/make_sample_slice.py --data data/twinsense_dataset.npz --out data
 - The physics prior is a learned bias on ray features, not an explicit wave-propagation constraint.
 - AODT is architectural inspiration only. This project does not use or deploy AODT.
 - The training script is a reference implementation, and the original Colab training recipe is not included.
+- The classical baseline is a ridge regression on ray features, not a geometric range/bearing solver (that needs scene geometry that is not part of this repo).
 
 ## Workspace Structure
-- `src/model.py`: PC-GAT architecture. `src/train.py`: multi-seed training. `src/common.py`: data loading and metrics.
+- `src/model.py`: PC-GAT architecture. `src/train.py`: multi-seed training. `src/common.py`: data loading, metrics and feature-column constants.
+- `src/stats_eval.py`: bootstrap CIs, paired bootstrap and McNemar test. `src/classical_baseline.py`: ridge-regression baseline.
 - `evaluate_local.py`: Evaluation on unseen Split 1 (full dataset or the bundled sample slice).
 - `inspect_artifacts.py`: Dataset and artifact integrity check.
 - `scripts/make_sample_slice.py`: Exports the 30-sample verification slice.
