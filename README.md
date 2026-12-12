@@ -3,6 +3,7 @@
 ![TwinSense-6G architecture and benchmark overview](assets/twinsense-6g-architecture-banner.png)
 
 ## Overview
+TwinSense-6G is a **simulation-trained prototype** for 6G wireless sensing and proactive beam handover prediction in a **28 GHz** non-line-of-sight (`LoS = 0`) 90-degree urban blind-corner canyon. It combines [NVIDIA Sionna RT](https://nvlabs.github.io/sionna/) ray-tracing data with a **Physics-Coupled Graph Attention Network (`PC-GAT`)**.
 
 [NVIDIA Aerial Omniverse Digital Twin (AODT)](https://developer.nvidia.com/aerial-omniverse-digital-twin) is referenced as broader 3D digital-twin architectural inspiration. This project is not a live AODT deployment.
 
