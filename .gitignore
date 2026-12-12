@@ -10,10 +10,13 @@ venv/
 .ipynb_checkpoints/
 .DS_Store
 
-# Generated locally / in Colab (not committed)
+# Generated locally / in Colab (not committed) ...
 data/*.npz
 models/*.pt
 plots/*.png
+# ... except the small files needed to run the evaluation out of the box
+!data/sample_split1_30.npz
+!models/pc_gat_twinsense_tuned.pt
 
 # Local reference material
 reference/
