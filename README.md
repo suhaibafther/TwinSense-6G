@@ -7,6 +7,8 @@ TwinSense-6G is a **simulation-trained prototype** for 6G wireless sensing and p
 
 [NVIDIA Aerial Omniverse Digital Twin (AODT)](https://developer.nvidia.com/aerial-omniverse-digital-twin) is referenced as broader 3D digital-twin architectural inspiration. This project is not a live AODT deployment.
 
+**[▶ Live Interactive 3D Demo](https://suhaibafther.github.io/TwinSense-6G/)** (single-file `index.html` served via GitHub Pages, no build step)
+
 ## Visuals
 ![28 GHz blind-corner multipath ray propagation scene](assets/twinsense-6g-blind-corner-rays.png)
 *Conceptual illustration of the 28 GHz blind-corner scenario, the multipath rays and the proactive handover trigger.*
@@ -45,4 +47,5 @@ Run both scripts from the repository root.
 - `models/pc_gat_twinsense.pt` and `models/pc_gat_twinsense_tuned.pt` (generated): Trained PC-GAT checkpoints.
 - `plots/twinsense_blind_corner_3d.png` (generated): Top-down 3D blind-corner ray-tracing render.
 - `paper/`: Abstract/Methods and Results/Discussion write-ups.
+- `index.html`: Interactive 3D digital-twin simulation (served via GitHub Pages).
 - `assets/`: Images used in this README.

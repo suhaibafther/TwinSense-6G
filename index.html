@@ -1,0 +1,2468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TwinSense-6G 3D Digital Twin Simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS & TYPOGRAPHY (DEEP NAVY + CYAN / AMBER / MAGENTA)
+       ===================================================================== */
+    :root {
+      --bg-void: #040812;
+      --bg-deep: #070d1a;
+      --bg-panel: rgba(6, 12, 26, 0.80);
+      --bg-card: rgba(10, 20, 38, 0.78);
+      --bg-card-hover: rgba(16, 31, 58, 0.90);
+      --border-subtle: rgba(0, 229, 255, 0.20);
+      --border-cyan: rgba(0, 229, 255, 0.65);
+      --border-amber: rgba(255, 176, 32, 0.68);
+      --cyan: #00e5ff;
+      --cyan-soft: rgba(0, 229, 255, 0.16);
+      --amber: #ffb020;
+      --amber-soft: rgba(255, 176, 32, 0.18);
+      --magenta: #e040fb;
+      --magenta-soft: rgba(224, 64, 251, 0.16);
+      --emerald: #00e5ff;
+      --emerald-soft: rgba(0, 229, 255, 0.16);
+      --crimson: #ffb020;
+      --crimson-soft: rgba(255, 176, 32, 0.18);
+      --text-primary: #f1f7ff;
+      --text-secondary: #c7d9f2;
+      --text-muted: #8aa2c4;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Consolas, monospace;
+      --radius-lg: 12px;
+      --radius-md: 8px;
+      --radius-sm: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* =====================================================================
+       2. FULL-VIEWPORT 3D CANVAS STAGE, VIGNETTE, GRAIN & ANAMORPHIC FLARE
+       ===================================================================== */
+    #stage-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+    #stage-wrap:active { cursor: grabbing; }
+    #scene-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .vignette-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at 50% 48%, transparent 56%, rgba(2, 5, 12, 0.72) 100%),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.03) 0%, transparent 25%, rgba(224, 64, 251, 0.03) 75%, transparent 100%);
+    }
+    .anamorphic-flare {
+      position: fixed;
+      top: 19%;
+      left: 50%;
+      width: min(560px, 68vw);
+      height: 3px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 3;
+      background: linear-gradient(90deg, transparent 0%, rgba(0, 229, 255, 0.14) 22%, rgba(255, 176, 32, 0.35) 50%, rgba(0, 229, 255, 0.14) 78%, transparent 100%);
+      filter: blur(1.2px);
+      opacity: 0.75;
+    }
+    #grain-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0.045;
+      mix-blend-mode: overlay;
+    }
+
+    /* =====================================================================
+       3. GLASSMORPHISM ENGINEERING HUD PANELS & LUMINOUS BORDERS
+       ===================================================================== */
+    .hud-panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px) saturate(125%);
+      -webkit-backdrop-filter: blur(14px) saturate(125%);
+      border: 1px solid var(--border-subtle);
+      box-shadow:
+        0 14px 36px rgba(2, 6, 15, 0.76),
+        inset 0 1px 0 rgba(0, 229, 255, 0.16),
+        inset 0 0 18px rgba(0, 229, 255, 0.04);
+      border-radius: var(--radius-lg);
+      position: relative;
+    }
+    .hud-brackets::before,
+    .hud-brackets::after {
+      content: '';
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .hud-brackets::before {
+      top: -1px; left: -1px;
+      border-top: 1.5px solid var(--cyan);
+      border-left: 1.5px solid var(--cyan);
+      border-top-left-radius: var(--radius-lg);
+    }
+    .hud-brackets::after {
+      bottom: -1px; right: -1px;
+      border-bottom: 1.5px solid var(--amber);
+      border-right: 1.5px solid var(--amber);
+      border-bottom-right-radius: var(--radius-lg);
+    }
+    .hud-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      border-radius: var(--radius-md);
+      padding: 9px 10px;
+    }
+
+    /* Custom 21-Icon Duotone SVG Styling */
+    .ts-icon {
+      width: 16px;
+      height: 16px;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      flex-shrink: 0;
+      transition: filter 0.2s ease, transform 0.2s ease;
+    }
+    .ts-icon-sm { width: 14px; height: 14px; }
+    .ts-icon-lg { width: 20px; height: 20px; }
+    button:hover .ts-icon, .legend-card:hover .ts-icon {
+      filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.85));
+      transform: scale(1.04);
+    }
+    @keyframes pulseIcon {
+      0%, 100% { filter: drop-shadow(0 0 2px rgba(0, 229, 255, 0.45)); }
+      50% { filter: drop-shadow(0 0 7px rgba(0, 229, 255, 0.95)); }
+    }
+    .icon-pulse { animation: pulseIcon 2.4s infinite ease-in-out; }
+
+    /* Focus Accessibility */
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    /* =====================================================================
+       4. TOP TELEMETRY STRIP & 5-STAGE JUDGE STORY BANNER
+       ===================================================================== */
+    @keyframes panelReveal {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .rail-anim {
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+      animation: panelReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    #top-strip {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      min-height: 44px;
+      flex-wrap: wrap;
+      row-gap: 6px;
+      padding-top: 4px;
+      padding-bottom: 4px;
+      z-index: 30;
+      padding-left: 12px;
+      padding-right: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .flex-row { display: flex; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .pill-cyan { background: var(--cyan-soft); border: 1px solid rgba(0, 229, 255, 0.65); color: var(--cyan); }
+    .pill-amber { background: var(--amber-soft); border: 1px solid rgba(255, 176, 32, 0.75); color: var(--amber); }
+    .pill-magenta { background: var(--magenta-soft); border: 1px solid rgba(224, 64, 251, 0.65); color: #f3a6ff; }
+    .pill-emerald { background: rgba(0, 229, 255, 0.14); border: 1px solid rgba(0, 229, 255, 0.72); color: var(--cyan); }
+    .pill-crimson { background: rgba(255, 176, 32, 0.18); border: 1px solid rgba(255, 176, 32, 0.85); color: var(--amber); }
+
+    .btn-hud {
+      background: rgba(8, 16, 32, 0.88);
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 5px 9px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+    .btn-hud:hover { background: rgba(15, 30, 58, 0.96); border-color: var(--cyan); color: var(--cyan); }
+    .btn-hud.active-cyan { background: var(--cyan); border-color: var(--cyan); color: #040812; font-weight: 700; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); }
+    .btn-hud.active-emerald { background: rgba(0, 229, 255, 0.16); border-color: var(--cyan); color: var(--cyan); }
+    .btn-hud.active-crimson { background: rgba(255, 176, 32, 0.20); border-color: var(--amber); color: var(--amber); }
+
+    /* 5-Stage Narrated Judge Story Banner */
+    #judge-banner {
+      position: fixed;
+      top: 62px;
+      left: 0;
+      right: 0;
+      margin-inline: auto; /* centre without transform (panelReveal overrides it) */
+      z-index: 25;
+      width: min(650px, calc(100vw - 552px));
+      max-width: 94vw;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .stage-jumps { display: flex; align-items: center; gap: 4px; }
+    .stage-btn {
+      width: 21px;
+      height: 21px;
+      border-radius: 5px;
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      background: rgba(7, 15, 30, 0.9);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .stage-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .stage-btn.active { background: var(--cyan); border-color: var(--cyan); color: #040812; }
+
+    /* =====================================================================
+       5. SLIM COLLAPSIBLE SIDE RAILS (LEFT 260px / RIGHT 256px)
+       ===================================================================== */
+    #left-rail {
+      position: fixed;
+      top: 62px;
+      bottom: var(--rail-bottom, 62px);
+      left: 10px;
+      width: 260px;
+      z-index: 20;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      overflow-y: auto;
+      animation-delay: 0.06s;
+    }
+    #right-rail {
+      position: fixed;
+      top: 62px;
+      bottom: var(--rail-bottom, 62px);
+      right: 10px;
+      width: 256px;
+      z-index: 20;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      overflow-y: auto;
+      animation-delay: 0.12s;
+    }
+    .thin-scroll::-webkit-scrollbar { width: 4px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(0, 229, 255, 0.28); border-radius: 4px; }
+
+    body.left-collapsed #left-rail,
+    body.cinema-active #left-rail {
+      transform: translateX(calc(-100% - 18px));
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.right-collapsed #right-rail,
+    body.cinema-active #right-rail {
+      transform: translateX(calc(100% + 18px));
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.cinema-active #top-strip,
+    body.cinema-active #bottom-dock,
+    body.cinema-active #judge-banner,
+    body.cinema-active .anamorphic-flare {
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.cinema-active #top-strip { transform: translateY(-20px); }
+    body.cinema-active #judge-banner { transform: translateY(-20px); }
+    body.cinema-active #bottom-dock { transform: translateY(24px); }
+
+    /* Toggle Switches */
+    .switch-wrap {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .switch-wrap input { opacity: 0; width: 0; height: 0; }
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #0b162b;
+      border: 1px solid rgba(138, 162, 196, 0.45);
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+    .switch-slider::before {
+      content: '';
+      position: absolute;
+      height: 14px;
+      width: 14px;
+      left: 2px;
+      top: 2px;
+      background: var(--text-muted);
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .switch-wrap input:checked + .switch-slider {
+      background: rgba(0, 229, 255, 0.22);
+      border-color: var(--cyan);
+    }
+    .switch-wrap input:checked + .switch-slider::before {
+      transform: translateX(16px);
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+    .switch-wrap.amber input:checked + .switch-slider {
+      background: rgba(255, 176, 32, 0.22);
+      border-color: var(--amber);
+    }
+    .switch-wrap.amber input:checked + .switch-slider::before {
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+
+    /* Ray Inspector Rows */
+    .ray-row {
+      width: 100%;
+      text-align: left;
+      background: rgba(6, 13, 26, 0.88);
+      border: 1px solid rgba(0, 229, 255, 0.16);
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: var(--text-primary);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: all 0.16s ease;
+    }
+    .ray-row:hover { background: rgba(13, 27, 52, 0.96); border-color: rgba(0, 229, 255, 0.52); }
+    .ray-row.selected { background: rgba(12, 34, 58, 0.94); border-color: var(--cyan); box-shadow: inset 0 0 12px rgba(0, 229, 255, 0.20); }
+
+    /* Benchmark Segmented Switch & Metric Grid */
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      background: var(--bg-void);
+      padding: 3px;
+      border-radius: 7px;
+      border: 1px solid rgba(0, 229, 255, 0.22);
+    }
+    .seg-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 4px 2px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .seg-tab:hover { color: var(--text-primary); }
+    .seg-tab.active { background: var(--cyan); color: #040812; font-weight: 700; }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .metric-box {
+      background: rgba(5, 11, 22, 0.9);
+      border: 1px solid rgba(0, 229, 255, 0.15);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+
+    /* =====================================================================
+       6. BOTTOM COMMAND DOCK & 2.39:1 CINEMA LETTERBOX
+       ===================================================================== */
+    #bottom-dock {
+      position: fixed;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      margin-inline: auto; /* centre without transform: panelReveal's fill-mode overrides translateX(-50%) */
+      z-index: 30;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: max-content;
+      max-width: calc(100vw - 20px);
+      animation-delay: 0.16s;
+    }
+    #bottom-dock { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+    #bottom-dock .cam-row { gap: 4px; min-width: 0; flex-wrap: wrap; justify-content: center; overflow: visible !important; }
+    input[type=range] {
+      -webkit-appearance: none;
+      background: rgba(148, 163, 184, 0.35);
+      height: 4px;
+      border-radius: 999px;
+      width: 92px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--cyan);
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.95);
+    }
+
+    .letterbox {
+      position: fixed;
+      left: 0; right: 0;
+      height: 8.5vh;
+      background: #020409;
+      z-index: 40;
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+    .letterbox-top { top: 0; transform: translateY(-100%); border-bottom: 1px solid rgba(0, 229, 255, 0.35); }
+    .letterbox-bottom {
+      bottom: 0; transform: translateY(100%); border-top: 1px solid rgba(255, 176, 32, 0.35);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 24px; pointer-events: auto;
+    }
+    body.cinema-active .letterbox-top,
+    body.cinema-active .letterbox-bottom { transform: translateY(0); }
+
+    /* =====================================================================
+       7. 3D PROJECTED SPATIAL CALLOUT PILLS & ICON LEGEND MODAL
+       ===================================================================== */
+    .spatial-tag {
+      position: fixed;
+      z-index: 12;
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      padding-bottom: 8px;
+      transition: opacity 0.14s ease;
+    }
+    .spatial-pill {
+      background: rgba(4, 9, 19, 0.90);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(0, 229, 255, 0.65);
+      border-radius: 6px;
+      padding: 3px 7px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+      white-space: nowrap;
+    }
+
+    #icons-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 14, 0.82);
+      backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #icons-modal.open { display: flex; }
+    .modal-body {
+      max-width: 700px;
+      width: 100%;
+      max-height: 82vh;
+      overflow-y: auto;
+      padding: 18px;
+    }
+    .legend-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .legend-card {
+      background: rgba(8, 17, 34, 0.88);
+      border: 1px solid rgba(0, 229, 255, 0.20);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    /* ---- AUTO DEMO spotlight cue (shown until the tour is first started) ---- */
+    #btn-auto-demo { position: relative; }
+    #btn-auto-demo.spotlight {
+      border-color: var(--amber);
+      color: var(--amber);
+      background: rgba(255, 176, 32, 0.14);
+      animation: demoSpotlight 1.7s infinite ease-out;
+    }
+    @keyframes demoSpotlight {
+      0%   { box-shadow: 0 0 0 0 rgba(255, 176, 32, 0.75), 0 0 14px rgba(255, 176, 32, 0.45); }
+      70%  { box-shadow: 0 0 0 12px rgba(255, 176, 32, 0), 0 0 22px rgba(255, 176, 32, 0.55); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 176, 32, 0), 0 0 14px rgba(255, 176, 32, 0.45); }
+    }
+    #demo-callout {
+      position: absolute;
+      top: 50%;
+      right: calc(100% + 12px);
+      margin-top: -15px;
+      z-index: 40;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--amber);
+      color: #1a1100;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 6px 22px rgba(255, 176, 32, 0.45);
+      animation: calloutBob 1.7s infinite ease-in-out;
+    }
+    #demo-callout::before {
+      content: "";
+      position: absolute;
+      top: 10px;
+      right: -5px;
+      width: 10px;
+      height: 10px;
+      background: var(--amber);
+      transform: rotate(45deg);
+    }
+    @keyframes calloutBob { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
+    #demo-callout[hidden] { display: none; }
+
+    @media (max-width: 1080px) {
+      #judge-banner { width: calc(100vw - 20px); top: calc(var(--strip-bottom, 54px) + 8px); }
+      #left-rail, #right-rail { top: calc(var(--strip-bottom, 54px) + 72px); }
+    }
+    @media (max-width: 900px) {
+      #top-strip { justify-content: center; }
+      #top-strip .brand-text, #top-strip .brand-pill { display: none; }
+      #bottom-dock .play-group { border-right: 0 !important; padding-right: 0 !important; }
+    }
+    @media (max-width: 760px) {
+      #left-rail { width: 228px; }
+      #right-rail { display: none; }
+      #bottom-dock .cam-row .btn-hud { padding: 4px 7px; font-size: 10px; }
+      #demo-callout { display: none; } /* pulsing ring alone on narrow screens */
+    }
+    @media (max-width: 480px) {
+      #top-strip .btn-hud span:not(.keep-label) { font-size: 10px; }
+      #bottom-dock .cam-row .btn-hud svg { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- =======================================================================
+       CUSTOM 21-ICON DUOTONE SVG SPRITE SHEET (24px GRID, 1.75px STROKE)
+       ======================================================================= -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <defs>
+      <!-- 1. Radio Tower / Antenna -->
+      <symbol id="ico-tower" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M12 10v11M8 21h8M9.5 15h5M10.5 11h3"/>
+        <circle cx="12" cy="7.5" r="1.75" stroke="#ffb020"/>
+        <path stroke="#00e5ff" stroke-opacity="0.75" d="M7.5 5a6.5 6.5 0 0 0 0 5M16.5 5a6.5 6.5 0 0 1 0 5"/>
+      </symbol>
+      <!-- 2. Signal Waves -->
+      <symbol id="ico-waves" viewBox="0 0 24 24">
+        <circle cx="5" cy="19" r="1.75" stroke="#ffb020"/>
+        <path stroke="#00e5ff" d="M5 13a6 6 0 0 1 6 6M5 8a11 11 0 0 1 11 11M5 3a16 16 0 0 1 16 16"/>
+      </symbol>
+      <!-- 3. LoS Clear -->
+      <symbol id="ico-los-clear" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="2.25" stroke="#00e5ff"/>
+        <circle cx="19" cy="12" r="2.25" stroke="#ffb020"/>
+        <path stroke="#00e5ff" d="M7.5 12h9M14 9l3 3-3 3"/>
+      </symbol>
+      <!-- 4. NLoS Blocked -->
+      <symbol id="ico-nlos-blocked" viewBox="0 0 24 24">
+        <circle cx="4.5" cy="12" r="2" stroke="#00e5ff"/>
+        <circle cx="19.5" cy="12" r="2" stroke="#ffb020"/>
+        <rect x="10.25" y="5" width="3.5" height="14" rx="1" stroke="#ffb020"/>
+        <path stroke="#ffb020" stroke-dasharray="2 2" d="M6.5 12h3.5M14 12h3.5"/>
+      </symbol>
+      <!-- 5. Building Corner -->
+      <symbol id="ico-corner" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M4 20V6l7-2v16H4z"/>
+        <path stroke="#ffb020" d="M11 4l9 3v13h-9"/>
+        <path stroke="#00e5ff" stroke-opacity="0.7" d="M7 9h1.5M7 13h1.5M14.5 9.5h2M14.5 13.5h2"/>
+      </symbol>
+      <!-- 6. Ray Path -->
+      <symbol id="ico-ray" viewBox="0 0 24 24">
+        <circle cx="4" cy="18" r="1.75" stroke="#00e5ff"/>
+        <circle cx="20" cy="6" r="1.75" stroke="#ffb020"/>
+        <path stroke="#00e5ff" d="M5.5 16.8L11 12l2 2 5.5-6.5"/>
+        <path stroke="#ffb020" d="M16 7h3v3"/>
+      </symbol>
+      <!-- 7. Reflection Bounce B1 -->
+      <symbol id="ico-b1" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M3 5h18"/>
+        <path stroke="#ffb020" d="M4 19L12 5l8 14"/>
+        <circle cx="12" cy="5" r="1.5" stroke="#ffb020"/>
+      </symbol>
+      <!-- 8. Reflection Bounce B2 -->
+      <symbol id="ico-b2" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M3 4h18M3 20h18"/>
+        <path stroke="#e040fb" d="M4 13l5-9 6 16 5-9"/>
+        <circle cx="9" cy="4" r="1.25" stroke="#00e5ff"/>
+        <circle cx="15" cy="20" r="1.25" stroke="#ffb020"/>
+      </symbol>
+      <!-- 9. Diffraction (DIF) -->
+      <symbol id="ico-dif" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M3 19h8V9"/>
+        <path stroke="#ffb020" d="M4 14l7-5 9-3M11 9l9 3M11 9l7 8"/>
+        <circle cx="11" cy="9" r="1.75" stroke="#e040fb"/>
+      </symbol>
+      <!-- 10. Doppler Shift -->
+      <symbol id="ico-doppler" viewBox="0 0 24 24">
+        <path stroke="#e040fb" d="M2 12c1.5-4 3-4 4.5 0s3 4 4.5 0"/>
+        <path stroke="#00e5ff" d="M11 12c1-4 2-4 3 0s2 4 3 0 2-4 3 0 2 4 2 0"/>
+        <path stroke="#ffb020" d="M16 5h5m0 0l-2-2m2 2l-2 2"/>
+      </symbol>
+      <!-- 11. Angle of Arrival (AoA) -->
+      <symbol id="ico-aoa" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M4 19h16M4 19L18 6"/>
+        <path stroke="#ffb020" d="M11 19a7 7 0 0 0-2.1-5"/>
+        <circle cx="4" cy="19" r="1.5" stroke="#00e5ff"/>
+      </symbol>
+      <!-- 12. Graph Attention Node Network -->
+      <symbol id="ico-gat" viewBox="0 0 24 24">
+        <circle cx="6" cy="6" r="2.25" stroke="#00e5ff"/>
+        <circle cx="18" cy="6" r="2.25" stroke="#ffb020"/>
+        <circle cx="6" cy="18" r="2.25" stroke="#e040fb"/>
+        <circle cx="18" cy="18" r="2.25" stroke="#00e5ff"/>
+        <circle cx="12" cy="12" r="2" stroke="#ffb020"/>
+        <path stroke="#00e5ff" stroke-opacity="0.75" d="M8 7l2.5 3.5M16 7l-2.5 3.5M8 17l2.5-3.5M16 17l-2.5-3.5M8.25 6h7.5"/>
+      </symbol>
+      <!-- 13. Physics / Atom Bias -->
+      <symbol id="ico-physics" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="2" stroke="#ffb020"/>
+        <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(30 12 12)" stroke="#00e5ff"/>
+        <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-30 12 12)" stroke="#00e5ff"/>
+        <ellipse cx="12" cy="12" rx="3.8" ry="9.5" stroke="#e040fb"/>
+      </symbol>
+      <!-- 14. Handover Swap Arrows -->
+      <symbol id="ico-handover" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M4 8h15l-3.5-3.5"/>
+        <path stroke="#ffb020" d="M20 16H5l3.5 3.5"/>
+      </symbol>
+      <!-- 15. Radar Sweep -->
+      <symbol id="ico-radar" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" stroke="#00e5ff"/>
+        <circle cx="12" cy="12" r="4.5" stroke="#00e5ff" stroke-opacity="0.55"/>
+        <path stroke="#ffb020" d="M12 12l6.2-6.2"/>
+        <circle cx="15.5" cy="14.5" r="1.25" stroke="#e040fb"/>
+      </symbol>
+      <!-- 16. Target Locator -->
+      <symbol id="ico-target" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="6.5" stroke="#00e5ff"/>
+        <circle cx="12" cy="12" r="1.75" stroke="#ffb020"/>
+        <path stroke="#00e5ff" d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/>
+      </symbol>
+      <!-- 17. Velocity Vector -->
+      <symbol id="ico-velocity" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M4 17L19 6"/>
+        <path stroke="#ffb020" d="M13 6h6v6"/>
+        <path stroke="#e040fb" stroke-dasharray="2 2.5" d="M3 11l6-4M9 20l6-4"/>
+      </symbol>
+      <!-- 18. Digital Twin Cube -->
+      <symbol id="ico-twin" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M12 2.5l8 4.5v10l-8 4.5-8-4.5V7l8-4.5z"/>
+        <path stroke="#00e5ff" stroke-opacity="0.7" d="M4 7l8 4.5L20 7M12 11.5v10"/>
+        <circle cx="12" cy="11.5" r="1.6" stroke="#ffb020"/>
+      </symbol>
+      <!-- 19. Camera Orbit -->
+      <symbol id="ico-orbit" viewBox="0 0 24 24">
+        <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" stroke="#00e5ff"/>
+        <path stroke="#ffb020" d="M3 12c0-2.8 4-5 9-5s9 2.2 9 5-4 5-9 5c-1.8 0-3.5-.3-5-.8"/>
+        <path stroke="#ffb020" d="M7 14.5l-1.5 2 2.3.5"/>
+      </symbol>
+      <!-- 20. Cinema / Eye -->
+      <symbol id="ico-cinema" viewBox="0 0 24 24">
+        <path stroke="#00e5ff" d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/>
+        <circle cx="12" cy="12" r="2.75" stroke="#ffb020"/>
+      </symbol>
+      <!-- 21. Play / Pause Timeline -->
+      <symbol id="ico-playpause" viewBox="0 0 24 24">
+        <polygon points="5,5 13,12 5,19" stroke="#00e5ff"/>
+        <path stroke="#ffb020" d="M16 6v12M20 6v12"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- =======================================================================
+       FULL-VIEWPORT 3D DIGITAL TWIN STAGE (ZERO-CDN HTML5 3D PROJECTION ENGINE)
+       ======================================================================= -->
+  <div id="stage-wrap" role="region" aria-label="Interactive 3D 28 GHz Blind-Corner Digital Twin Viewport">
+    <canvas id="scene-canvas"></canvas>
+  </div>
+  <canvas id="grain-canvas" aria-hidden="true"></canvas>
+  <div class="anamorphic-flare" aria-hidden="true"></div>
+  <div class="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- 2.39:1 Widescreen Cinema Letterbox Bars (Key H) -->
+  <div class="letterbox letterbox-top"></div>
+  <div class="letterbox letterbox-bottom">
+    <div class="flex-row">
+      <svg class="ts-icon"><use href="#ico-twin"/></svg>
+      <span class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.05em;color:#f1f7ff;">
+        TWINSENSE-6G // 28 GHz NLOS // PC-GAT 4.93m MEDIAN // 94.0% HANDOVER // INTERSECTION B SPLIT 1
+      </span>
+    </div>
+    <button id="btn-exit-cinema" type="button" class="btn-hud" style="border-color:var(--amber);color:var(--amber);">
+      <svg class="ts-icon ts-icon-sm"><use href="#ico-cinema"/></svg>
+      <span>EXIT CINEMA (H)</span>
+    </button>
+  </div>
+
+  <!-- =======================================================================
+       FLOATING 3D PROJECTED SPATIAL CALLOUT PILLS
+       ======================================================================= -->
+  <div id="tag-los" class="spatial-tag">
+    <div class="spatial-pill" style="border-color:var(--amber);color:var(--amber);">
+      <svg class="ts-icon ts-icon-sm"><use href="#ico-nlos-blocked"/></svg>
+      <span>90° BLIND CORNER (LoS = 0)</span>
+    </div>
+  </div>
+
+  <div id="tag-hidden" class="spatial-tag">
+    <div class="spatial-pill" style="border-color:var(--cyan);color:var(--cyan);">
+      <svg class="ts-icon ts-icon-sm icon-pulse"><use href="#ico-target"/></svg>
+      <span id="tag-hidden-txt">HIDDEN CAR (4.93m Err)</span>
+    </div>
+  </div>
+
+  <div id="tag-ego" class="spatial-tag">
+    <div id="tag-ego-pill" class="spatial-pill" style="border-color:var(--cyan);color:var(--cyan);">
+      <svg class="ts-icon ts-icon-sm"><use href="#ico-velocity"/></svg>
+      <span id="tag-ego-txt">EGO V2X CAR // BRAKING</span>
+    </div>
+  </div>
+
+  <div id="tag-gnb1" class="spatial-tag">
+    <div class="spatial-pill" style="border-color:var(--cyan);color:var(--cyan);">
+      <svg class="ts-icon ts-icon-sm"><use href="#ico-tower"/></svg>
+      <span>gNB-1 [28 GHz Tower]</span>
+    </div>
+  </div>
+
+  <div id="tag-gnb2" class="spatial-tag">
+    <div class="spatial-pill" style="border-color:var(--amber);color:var(--amber);">
+      <svg class="ts-icon ts-icon-sm"><use href="#ico-tower"/></svg>
+      <span>gNB-2 [Next Tower]</span>
+    </div>
+  </div>
+
+  <div id="tag-b1" class="spatial-tag">
+    <div class="spatial-pill" style="border-color:var(--amber);color:var(--amber);">
+      <svg class="ts-icon ts-icon-sm"><use href="#ico-b1"/></svg>
+      <span>WALL BOUNCE (B1)</span>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       1. TOP TELEMETRY STRIP
+       ======================================================================= -->
+  <header id="top-strip" class="hud-panel rail-anim">
+    <div class="flex-row">
+      <button id="btn-toggle-left" type="button" class="btn-hud" aria-expanded="true" aria-controls="left-rail" title="Collapse Left Rail ([)">[</button>
+      <div class="flex-row">
+        <svg class="ts-icon icon-pulse"><use href="#ico-twin"/></svg>
+        <span class="mono brand-text" style="font-size:12px;font-weight:700;letter-spacing:0.05em;">TwinSense-6G // AODT-RT</span>
+        <span class="pill pill-cyan brand-pill" style="font-size:10px;padding:2px 7px;">28 GHz SIONNA RT</span>
+      </div>
+    </div>
+
+    <div class="flex-row">
+      <div id="los-pill" class="pill pill-crimson">
+        <svg id="los-pill-ico" class="ts-icon ts-icon-sm"><use href="#ico-nlos-blocked"/></svg>
+        <span id="los-pill-txt">LoS = 0 OCCLUDED</span>
+      </div>
+
+      <button id="btn-v2x-top" type="button" class="btn-hud active-emerald" aria-pressed="true" title="Toggle 6G V2X Blind-Corner Accident Prevention (C)">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-handover"/></svg>
+        <span id="v2x-top-txt">V2X SAFETY: ON</span>
+      </button>
+    </div>
+
+    <div class="flex-row">
+      <button id="btn-auto-demo" type="button" class="btn-hud spotlight" aria-pressed="false" title="Toggle Guided Camera Tour (T)">
+        <svg class="ts-icon ts-icon-sm icon-pulse"><use href="#ico-orbit"/></svg>
+        <span id="auto-demo-txt">AUTO DEMO (T)</span>
+        <span id="demo-callout" aria-hidden="true">&#9654; START THE GUIDED TOUR</span>
+      </button>
+
+      <button id="btn-icons-modal" type="button" class="btn-hud" aria-expanded="false" aria-controls="icons-modal" title="Inspect 21 Custom Duotone Icons">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-gat"/></svg>
+        <span>ICONS (21)</span>
+      </button>
+
+      <button id="btn-cinema" type="button" class="btn-hud" aria-pressed="false" title="Toggle Widescreen Cinema Mode (H)">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-cinema"/></svg>
+        <span>CINEMA (H)</span>
+      </button>
+
+      <button id="btn-toggle-right" type="button" class="btn-hud" aria-expanded="true" aria-controls="right-rail" title="Collapse Right Rail (])">]</button>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       1B. SYNCHRONIZED 5-STAGE NARRATED JUDGE STORY BANNER
+       ======================================================================= -->
+  <section id="judge-banner" class="hud-panel rail-anim" aria-live="polite" aria-label="5-Stage Narrated Judge Story Banner">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div class="flex-row" style="min-width:0;">
+        <span id="stage-pill" class="pill pill-crimson" style="padding:2px 7px;font-size:10px;">STAGE 1 / 5</span>
+        <h1 id="stage-title" class="mono" style="font-size:12px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          Direct Signal Blocked (LoS = 0)
+        </h1>
+      </div>
+      <div class="stage-jumps" role="group" aria-label="Jump to Demo Stage">
+        <button type="button" class="stage-btn active" data-stage="0" title="Stage 1: Direct Signal Blocked">1</button>
+        <button type="button" class="stage-btn" data-stage="1" title="Stage 2: Multipath Wall Bounces">2</button>
+        <button type="button" class="stage-btn" data-stage="2" title="Stage 3: PC-GAT Tracks Hidden Car">3</button>
+        <button type="button" class="stage-btn" data-stage="3" title="Stage 4: Proactive Beam Handover">4</button>
+        <button type="button" class="stage-btn" data-stage="4" title="Stage 5: Accident Prevented (6G V2X)">5</button>
+      </div>
+    </div>
+    <p id="stage-desc" style="font-size:11.5px;color:var(--text-secondary);line-height:1.35;">
+      SE skyscraper blocks direct 28 GHz line-of-sight from gNB-1 to the approaching vehicle.
+    </p>
+  </section>
+
+  <!-- =======================================================================
+       2. LEFT SLIM RAIL (STORY-FIRST ORDER: 260px)
+       ======================================================================= -->
+  <aside id="left-rail" class="hud-panel hud-brackets rail-anim thin-scroll" aria-label="Physics Bias, Multipath Ray Inspector, and Benchmarks">
+    <!-- Card 1: Physics-Coupled Bias & V2X Safety Alert -->
+    <div class="hud-card" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div class="flex-row" style="gap:7px;">
+          <svg class="ts-icon"><use href="#ico-physics"/></svg>
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--text-primary);">1. Physics-Coupled Bias</div>
+            <div class="mono" style="font-size:9.5px;color:var(--text-muted);">Wave-Optics Graph Prior</div>
+          </div>
+        </div>
+        <label class="switch-wrap" title="Toggle Physics-Coupled Bias">
+          <input id="chk-physics" type="checkbox" checked aria-label="Toggle Physics-Coupled Bias">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;padding-top:6px;border-top:1px solid rgba(0, 229, 255, 0.14);" class="mono">
+        <span id="bias-compare-txt" style="color:var(--cyan);font-weight:600;">4.93 m (ON) vs 5.80 m</span>
+        <span id="bias-delta-chip" class="pill pill-cyan" style="padding:1px 6px;font-size:9.5px;">-15.0% err</span>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid rgba(0, 229, 255, 0.14);">
+        <div class="flex-row" style="gap:7px;">
+          <svg class="ts-icon ts-icon-sm"><use href="#ico-handover"/></svg>
+          <div>
+            <div style="font-size:10.5px;font-weight:700;color:var(--text-primary);">V2X Safety Alert (C)</div>
+            <div id="v2x-sub-txt" class="mono" style="font-size:9px;color:var(--cyan);">ON: PREVENT COLLISION</div>
+          </div>
+        </div>
+        <label class="switch-wrap amber" title="Toggle V2X Safety Alert (C)">
+          <input id="chk-v2x" type="checkbox" checked aria-label="Toggle V2X Safety Alert">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Card 2: Multipath Ray Inspector -->
+    <div class="hud-card" style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="mono" style="font-size:10.5px;font-weight:700;letter-spacing:0.04em;display:inline-flex;align-items:center;gap:5px;">
+          <svg class="ts-icon ts-icon-sm"><use href="#ico-ray"/></svg>
+          2. MULTIPATH RAY INSPECTOR
+        </span>
+      </div>
+      <div id="ray-rows" role="listbox" aria-label="Multipath Ray Bundles" style="display:flex;flex-direction:column;gap:5px;"></div>
+    </div>
+
+    <!-- Card 3: Model Benchmarks -->
+    <div class="hud-card" style="display:flex;flex-direction:column;gap:7px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="mono" style="font-size:10.5px;font-weight:700;letter-spacing:0.04em;display:inline-flex;align-items:center;gap:5px;">
+          <svg class="ts-icon ts-icon-sm"><use href="#ico-gat"/></svg>
+          3. MODEL BENCHMARKS
+        </span>
+        <span id="bench-chip" class="pill pill-cyan" style="padding:1px 6px;font-size:9px;">-15.0% err</span>
+      </div>
+
+      <div class="seg-tabs" role="tablist" aria-label="Model Benchmark Selector">
+        <button type="button" role="tab" aria-selected="true" class="seg-tab active" data-model="colab">PC-GAT Colab</button>
+        <button type="button" role="tab" aria-selected="false" class="seg-tab" data-model="cpu">Local CPU</button>
+        <button type="button" role="tab" aria-selected="false" class="seg-tab" data-model="mlp">Baseline MLP</button>
+      </div>
+
+      <div class="metric-grid mono">
+        <div class="metric-box">
+          <div style="font-size:9px;color:var(--text-muted);">MEDIAN ERR</div>
+          <div id="val-median" style="font-size:14px;font-weight:700;color:var(--cyan);margin-top:2px;">4.93 m</div>
+        </div>
+        <div class="metric-box">
+          <div style="font-size:9px;color:var(--text-muted);">HANDOVER</div>
+          <div id="val-ho" style="font-size:14px;font-weight:700;color:var(--amber);margin-top:2px;">94.0%</div>
+        </div>
+        <div class="metric-box">
+          <div style="font-size:9px;color:var(--text-muted);">MEAN MAE</div>
+          <div id="val-mae" style="font-size:12px;font-weight:600;color:var(--text-primary);margin-top:2px;">5.06 m</div>
+        </div>
+        <div class="metric-box">
+          <div style="font-size:9px;color:var(--text-muted);">VEL ERR</div>
+          <div id="val-vel" style="font-size:12px;font-weight:600;color:var(--text-primary);margin-top:2px;">3.23 m/s</div>
+        </div>
+      </div>
+
+      <div class="mono" style="font-size:9px;color:var(--text-muted);border-top:1px solid rgba(0, 229, 255, 0.14);padding-top:5px;display:flex;justify-content:space-between;">
+        <span>Unseen Intersection B</span>
+        <span>Split 1 &bull; 150 Samples</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =======================================================================
+       3. RIGHT SLIM RAIL (TELEMETRY OSCILLOSCOPES: 256px)
+       ======================================================================= -->
+  <aside id="right-rail" class="hud-panel hud-brackets rail-anim thin-scroll" aria-label="Channel PDP, PC-GAT Radar, and Proactive Handover Telemetry">
+    <!-- Card 1: Channel PDP (28 GHz) -->
+    <div class="hud-card" style="display:flex;flex-direction:column;gap:5px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="mono" style="font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">
+          <svg class="ts-icon ts-icon-sm"><use href="#ico-waves"/></svg>
+          CHANNEL PDP (28 GHz)
+        </span>
+        <span id="pdp-peak" class="mono" style="font-size:9.5px;color:var(--amber);font-weight:700;">-68.0 dBm</span>
+      </div>
+      <canvas id="pdp-canvas" width="228" height="106" style="width:100%;height:106px;background:var(--bg-void);border:1px solid rgba(0, 229, 255, 0.18);border-radius:6px;"></canvas>
+      <div class="mono" style="display:flex;justify-content:space-between;font-size:9px;color:var(--text-muted);">
+        <span>0 ns</span>
+        <span>dBm vs Delay (ns)</span>
+        <span>200 ns</span>
+      </div>
+    </div>
+
+    <!-- Card 2: PC-GAT Intersection Radar -->
+    <div class="hud-card" style="display:flex;flex-direction:column;gap:5px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="mono" style="font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">
+          <svg class="ts-icon ts-icon-sm"><use href="#ico-radar"/></svg>
+          PC-GAT INTERSECTION RADAR
+        </span>
+        <span id="radar-coord" class="mono" style="font-size:9px;color:var(--cyan);">(2.8, 22.0)m</span>
+      </div>
+      <canvas id="radar-canvas" width="228" height="150" style="width:100%;height:150px;background:var(--bg-void);border:1px solid rgba(0, 229, 255, 0.18);border-radius:6px;"></canvas>
+      <div class="mono" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:9px;color:var(--text-secondary);">
+        <span style="display:flex;align-items:center;gap:4px;"><i style="width:7px;height:7px;border-radius:50%;background:var(--cyan);display:inline-block;"></i>Hidden Car</span>
+        <span style="display:flex;align-items:center;gap:4px;"><i style="width:7px;height:7px;border-radius:50%;background:var(--amber);display:inline-block;"></i>Ego V2X Car</span>
+      </div>
+    </div>
+
+    <!-- Card 3: Proactive Handover & V2X Safe Gap -->
+    <div class="hud-card" style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="mono" style="font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">
+          <svg class="ts-icon ts-icon-sm"><use href="#ico-handover"/></svg>
+          PROACTIVE HANDOVER &amp; V2X
+        </span>
+        <span id="ho-pct" class="mono" style="font-size:10px;font-weight:700;color:var(--amber);">18%</span>
+      </div>
+      <div style="width:100%;height:7px;background:var(--bg-void);border-radius:999px;overflow:hidden;border:1px solid rgba(0, 229, 255, 0.22);">
+        <div id="ho-bar" style="height:100%;width:18%;background:linear-gradient(90deg,var(--cyan),var(--amber));transition:width 0.15s;"></div>
+      </div>
+      <div class="mono" style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--text-secondary);">
+        <span>Link: <strong id="link-tower" style="color:var(--cyan);">gNB-1</strong> &rarr; <strong style="color:var(--amber);">gNB-2</strong></span>
+      </div>
+      <div id="v2x-status-banner" class="pill pill-emerald" style="justify-content:center;font-size:9.5px;padding:4px 6px;">
+        COLLISION PREVENTED &bull; 14.2m SAFE GAP
+      </div>
+    </div>
+  </aside>
+
+  <!-- =======================================================================
+       4. BOTTOM UNIFIED COMMAND DOCK (TIMELINE + 5 PRIORITY CAMERAS)
+       ======================================================================= -->
+  <nav id="bottom-dock" class="hud-panel rail-anim" aria-label="Timeline and Camera Presets">
+    <div class="flex-row play-group" style="padding-right:8px;border-right:1px solid rgba(0, 229, 255, 0.22);">
+      <button id="btn-play" type="button" class="btn-hud active-cyan" aria-pressed="true" title="Play / Pause Simulation (Space)">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-playpause"/></svg>
+        <span id="play-label">PAUSE</span>
+      </button>
+
+      <input id="scrubber" type="range" min="0" max="1" step="0.002" value="0.08" aria-label="Simulation Timeline Scrubber" />
+
+      <span id="phase-badge" class="pill pill-amber" style="font-size:9.5px;padding:3px 7px;">BLIND CORNER</span>
+    </div>
+
+    <div class="flex-row cam-row" style="overflow-x:auto;">
+      <button type="button" class="btn-hud active-cyan cam-btn" data-cam="sightline" title="Shortcut: 1">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-corner"/></svg>
+        <span>1. Blind-Corner Sightline</span>
+      </button>
+      <button type="button" class="btn-hud cam-btn" data-cam="pursuit" title="Shortcut: 2">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-velocity"/></svg>
+        <span>2. Street Pursuit</span>
+      </button>
+      <button type="button" class="btn-hud cam-btn" data-cam="isometric" title="Shortcut: 3">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-twin"/></svg>
+        <span>3. Isometric Twin</span>
+      </button>
+      <button type="button" class="btn-hud cam-btn" data-cam="topdown" title="Shortcut: 4">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-radar"/></svg>
+        <span>4. Top-Down Tactical</span>
+      </button>
+      <button type="button" class="btn-hud cam-btn" data-cam="director" title="Shortcut: 5">
+        <svg class="ts-icon ts-icon-sm"><use href="#ico-orbit"/></svg>
+        <span>5. Director Orbit</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- =======================================================================
+       CUSTOM 21-ICON TELEMETRY LEGEND MODAL
+       ======================================================================= -->
+  <div id="icons-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="hud-panel hud-brackets modal-body thin-scroll">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid rgba(0, 229, 255, 0.22);">
+        <div>
+          <h2 id="modal-title" class="mono" style="font-size:13px;font-weight:700;color:var(--cyan);">
+            21-ICON TELEMETRY LEGEND (DUOTONE 24px GRID)
+          </h2>
+          <p style="font-size:11px;color:var(--text-secondary);margin-top:2px;">1.75px stroke &bull; Rounded caps &bull; Cyan primary with Amber &amp; Magenta accents</p>
+        </div>
+        <button id="btn-close-modal" type="button" class="btn-hud">CLOSE (ESC)</button>
+      </div>
+      <div id="legend-grid" class="legend-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. ICON HELPER & POPULATE 21-ICON TELEMETRY LEGEND MODAL
+      // =========================================================================
+      function createDuotoneIcon(symbolId, className = 'ts-icon', pulse = false) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', `${className}${pulse ? ' icon-pulse' : ''}`);
+        svg.setAttribute('aria-hidden', 'true');
+        const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        use.setAttribute('href', `#${symbolId}`);
+        svg.appendChild(use);
+        return svg;
+      }
+
+      const ICONS = [
+        ['ico-tower', 'Radio Tower / Antenna'],
+        ['ico-waves', '28 GHz Signal Waves'],
+        ['ico-los-clear', 'LoS Clear Sightline'],
+        ['ico-nlos-blocked', 'NLoS Blind-Corner Blocked'],
+        ['ico-corner', '90° Building Corner'],
+        ['ico-ray', 'Multipath Ray Path'],
+        ['ico-b1', 'Reflection Bounce B1'],
+        ['ico-b2', 'Reflection Bounce B2'],
+        ['ico-dif', 'Corner Diffraction (DIF)'],
+        ['ico-doppler', 'Doppler Frequency Shift'],
+        ['ico-aoa', 'Angle of Arrival (AoA)'],
+        ['ico-gat', 'Graph Attention Node Network'],
+        ['ico-physics', 'Physics-Coupled Bias'],
+        ['ico-handover', 'Proactive Beam Handover'],
+        ['ico-radar', 'PC-GAT Intersection Radar'],
+        ['ico-target', 'Hidden Target Locator'],
+        ['ico-velocity', 'Vehicle Velocity Vector'],
+        ['ico-twin', 'Digital Twin Cube'],
+        ['ico-orbit', 'Camera Orbit / Auto Demo'],
+        ['ico-cinema', 'Cinema Mode (2.39:1)'],
+        ['ico-playpause', 'Play / Pause Timeline']
+      ];
+
+      const legendGrid = document.getElementById('legend-grid');
+      ICONS.forEach(([id, label]) => {
+        const card = document.createElement('div');
+        card.className = 'legend-card';
+        const info = document.createElement('div');
+        const titleEl = document.createElement('div');
+        titleEl.style.cssText = 'font-size:11px;font-weight:600;color:#f1f7ff;';
+        titleEl.textContent = label;
+        const idEl = document.createElement('div');
+        idEl.className = 'mono';
+        idEl.style.cssText = 'font-size:9.5px;color:#8aa2c4;';
+        idEl.textContent = `#${id}`;
+        info.appendChild(titleEl);
+        info.appendChild(idEl);
+        card.appendChild(createDuotoneIcon(id, 'ts-icon ts-icon-lg'));
+        card.appendChild(info);
+        legendGrid.appendChild(card);
+      });
+
+      const iconsModal = document.getElementById('icons-modal');
+      const btnIconsModal = document.getElementById('btn-icons-modal');
+      function setModalOpen(open) {
+        iconsModal.classList.toggle('open', open);
+        btnIconsModal.setAttribute('aria-expanded', String(open));
+      }
+      btnIconsModal.addEventListener('click', () => setModalOpen(true));
+      document.getElementById('btn-close-modal').addEventListener('click', () => setModalOpen(false));
+      iconsModal.addEventListener('click', (e) => { if (e.target === iconsModal) setModalOpen(false); });
+
+      // Subtle static/animated film grain texture on grain-canvas
+      const grainCanvas = document.getElementById('grain-canvas');
+      const grainCtx = grainCanvas.getContext('2d');
+      function buildGrainTile() {
+        const tile = document.createElement('canvas');
+        tile.width = 96;
+        tile.height = 96;
+        const g = tile.getContext('2d');
+        const img = g.createImageData(96, 96);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = Math.floor(Math.random() * 255);
+          img.data[i] = v;
+          img.data[i + 1] = v;
+          img.data[i + 2] = v;
+          img.data[i + 3] = 36;
+        }
+        g.putImageData(img, 0, 0);
+        return tile;
+      }
+      const grainTile = buildGrainTile();
+      let grainPattern = null;
+      function renderFilmGrain() {
+        const w = window.innerWidth, h = window.innerHeight;
+        if (grainCanvas.width !== w || grainCanvas.height !== h) {
+          grainCanvas.width = w;
+          grainCanvas.height = h;
+          grainPattern = grainCtx.createPattern(grainTile, 'repeat');
+        }
+        if (!grainPattern) return;
+        grainCtx.clearRect(0, 0, w, h);
+        grainCtx.save();
+        grainCtx.translate((Math.random() * 48) | 0, (Math.random() * 48) | 0);
+        grainCtx.fillStyle = grainPattern;
+        grainCtx.fillRect(-48, -48, w + 96, h + 96);
+        grainCtx.restore();
+      }
+
+      // =========================================================================
+      // 2. SIMULATION STATE, EXACT BENCHMARKS & 5-STAGE JUDGE STORY
+      // =========================================================================
+      const BENCHMARKS = {
+        colab: { median: 4.93, mae: 5.06, vel: 3.23, ho: 94.0, chip: '-15.0% err' },
+        cpu:   { median: 4.98, mae: 5.11, vel: 3.15, ho: 94.0, chip: '-14.1% err' },
+        mlp:   { median: 7.24, mae: 7.01, vel: 3.99, ho: 90.7, chip: 'BASELINE' }
+      };
+
+      const state = {
+        playing: true,
+        progress: 0.08,
+        physicsBias: true,
+        v2xSafety: true,
+        activeModel: 'colab',
+        selectedRay: 'ALL',
+        camMode: 'sightline',
+        autoDemo: false, // tour starts when the viewer clicks AUTO DEMO (T); set true to auto-start
+        currentStage: -1,
+        cinemaMode: false,
+        time: 0,
+        // Default landing camera: Blind-Corner Sightline (Key 1)
+        camPos: { x: -13.5, y: 5.8, z: 23.0 },
+        camTarget: { x: 7.5, y: 3.0, z: 7.5 },
+        desiredPos: { x: -13.5, y: 5.8, z: 23.0 },
+        desiredTarget: { x: 7.5, y: 3.0, z: 7.5 },
+        dragging: false,
+        dragLast: { x: 0, y: 0 },
+        yawOffset: 0,
+        pitchOffset: 0,
+        zoomScale: 1.0
+      };
+
+      const STAGES = [
+        {
+          pill: 'STAGE 1 / 5',
+          pillClass: 'pill pill-crimson',
+          title: 'Direct Signal Blocked (LoS = 0)',
+          desc: 'SE skyscraper blocks direct 28 GHz line-of-sight from gNB-1 to the approaching vehicle.',
+          jump: 0.08,
+          cam: 'sightline'
+        },
+        {
+          pill: 'STAGE 2 / 5',
+          pillClass: 'pill pill-amber',
+          title: 'Multipath Wall Bounces',
+          desc: '28 GHz signals reflect off opposite facades (B1/B2), diffract around the corner, and scatter.',
+          jump: 0.28,
+          cam: 'sightline'
+        },
+        {
+          pill: 'STAGE 3 / 5',
+          pillClass: 'pill pill-cyan',
+          title: 'PC-GAT Tracks Hidden Car',
+          desc: 'Physics-Coupled Graph Attention Network localizes the occluded vehicle (4.93m median err).',
+          jump: 0.48,
+          cam: 'pursuit'
+        },
+        {
+          pill: 'STAGE 4 / 5',
+          pillClass: 'pill pill-amber',
+          title: 'Proactive Beam Handover',
+          desc: 'Network switches beam from gNB-1 to gNB-2 ahead of corner exit (94.0% accuracy).',
+          jump: 0.68,
+          cam: 'isometric'
+        },
+        {
+          pill: 'STAGE 5 / 5',
+          pillClass: 'pill pill-emerald',
+          title: 'Accident Prevented (6G V2X)',
+          desc: 'gNB-1 alerts the cross-traffic Ego V2X Car to brake safely before the blind intersection.',
+          jump: 0.85,
+          cam: 'isometric'
+        }
+      ];
+
+      const stagePill = document.getElementById('stage-pill');
+      const stageTitle = document.getElementById('stage-title');
+      const stageDesc = document.getElementById('stage-desc');
+      const stageBtns = document.querySelectorAll('.stage-btn');
+      const btnAutoDemo = document.getElementById('btn-auto-demo');
+      const scrubber = document.getElementById('scrubber');
+
+      function applyCameraPreset(mode, fromAutoTour) {
+        state.camMode = mode;
+        if (!fromAutoTour) {
+          state.yawOffset = 0;
+          state.pitchOffset = 0;
+          state.zoomScale = 1.0;
+        }
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+          btn.classList.toggle('active-cyan', btn.dataset.cam === mode);
+        });
+        if (mode === 'sightline') {
+          state.desiredPos = { x: -13.5, y: 5.8, z: 23.0 };
+          state.desiredTarget = { x: 7.5, y: 3.0, z: 7.5 };
+        } else if (mode === 'isometric') {
+          state.desiredPos = { x: -44, y: 36, z: 44 };
+          state.desiredTarget = { x: 0, y: 2.5, z: 0 };
+        } else if (mode === 'topdown') {
+          state.desiredPos = { x: 0.01, y: 84, z: 0.01 };
+          state.desiredTarget = { x: 0, y: 0, z: 0 };
+        }
+      }
+
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setAutoDemo(false);
+          applyCameraPreset(btn.dataset.cam, false);
+        });
+      });
+
+      const demoCallout = document.getElementById('demo-callout');
+      let spotlightOn = true;
+      function dismissSpotlight() {
+        spotlightOn = false;
+        btnAutoDemo.classList.remove('spotlight');
+        if (demoCallout) demoCallout.hidden = true;
+      }
+      function setAutoDemo(on) {
+        state.autoDemo = on;
+        btnAutoDemo.setAttribute('aria-pressed', String(on));
+        if (on) dismissSpotlight();
+        btnAutoDemo.className = (on ? 'btn-hud active-emerald' : 'btn-hud') + (spotlightOn ? ' spotlight' : '');
+        if (on && state.currentStage >= 0) {
+          applyCameraPreset(STAGES[state.currentStage].cam, true);
+        }
+      }
+      btnAutoDemo.addEventListener('click', () => { dismissSpotlight(); setAutoDemo(!state.autoDemo); });
+      // Keep rails/banner clear of the (possibly wrapped) top strip and bottom dock on narrow screens.
+      (function trackLayout() {
+        const strip = document.getElementById('top-strip');
+        const dock = document.getElementById('bottom-dock');
+        const root = document.documentElement.style;
+        function update() {
+          root.setProperty('--strip-bottom', Math.round(strip.getBoundingClientRect().bottom) + 'px');
+          root.setProperty('--rail-bottom', Math.round(dock.offsetHeight + 20) + 'px');
+        }
+        update();
+        window.addEventListener('resize', update);
+        if (window.ResizeObserver) {
+          const ro = new ResizeObserver(update);
+          ro.observe(strip); ro.observe(dock);
+        }
+      })();
+
+      function syncStage(idx) {
+        if (state.currentStage === idx) return;
+        state.currentStage = idx;
+        const st = STAGES[idx];
+        stagePill.textContent = st.pill;
+        stagePill.className = st.pillClass;
+        stagePill.style.padding = '2px 7px';
+        stagePill.style.fontSize = '10px';
+        stageTitle.textContent = st.title;
+        stageDesc.textContent = st.desc;
+        stageBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
+        if (state.autoDemo && !state.dragging) {
+          applyCameraPreset(st.cam, true);
+        }
+      }
+
+      stageBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.stage, 10);
+          state.progress = STAGES[idx].jump;
+          scrubber.value = state.progress.toFixed(3);
+          syncStage(idx);
+        });
+      });
+
+      // Drag-to-orbit & wheel zoom on 3D canvas
+      const stageWrap = document.getElementById('stage-wrap');
+      stageWrap.addEventListener('pointerdown', (e) => {
+        state.dragging = true;
+        state.dragLast = { x: e.clientX, y: e.clientY };
+        setAutoDemo(false);
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!state.dragging) return;
+        const dx = e.clientX - state.dragLast.x;
+        const dy = e.clientY - state.dragLast.y;
+        state.dragLast = { x: e.clientX, y: e.clientY };
+        state.yawOffset -= dx * 0.0065;
+        state.pitchOffset = Math.max(-0.55, Math.min(0.65, state.pitchOffset + dy * 0.004));
+      });
+      window.addEventListener('pointerup', () => { state.dragging = false; });
+      stageWrap.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.zoomScale = Math.max(0.45, Math.min(2.1, state.zoomScale * (e.deltaY > 0 ? 1.08 : 0.92)));
+      }, { passive: false });
+
+      // V2X Safety Toggle (Top & Left Rail + Key C)
+      const btnV2xTop = document.getElementById('btn-v2x-top');
+      const v2xTopTxt = document.getElementById('v2x-top-txt');
+      const chkV2x = document.getElementById('chk-v2x');
+      const v2xSubTxt = document.getElementById('v2x-sub-txt');
+
+      function setV2xSafety(enabled) {
+        state.v2xSafety = enabled;
+        chkV2x.checked = enabled;
+        btnV2xTop.setAttribute('aria-pressed', String(enabled));
+        if (enabled) {
+          btnV2xTop.className = 'btn-hud active-emerald';
+          v2xTopTxt.textContent = 'V2X SAFETY: ON';
+          v2xSubTxt.textContent = 'ON: PREVENT COLLISION';
+          v2xSubTxt.style.color = '#00e5ff';
+        } else {
+          btnV2xTop.className = 'btn-hud active-crimson';
+          v2xTopTxt.textContent = 'V2X SAFETY: OFF';
+          v2xSubTxt.textContent = 'OFF: NO BLIND-CORNER ALERT';
+          v2xSubTxt.style.color = '#ffb020';
+        }
+      }
+      btnV2xTop.addEventListener('click', () => setV2xSafety(!state.v2xSafety));
+      chkV2x.addEventListener('change', (e) => setV2xSafety(e.target.checked));
+
+      // Benchmark Counter & Physics-Coupled Bias Toggle
+      const valMedian = document.getElementById('val-median');
+      const valHo = document.getElementById('val-ho');
+      const valMae = document.getElementById('val-mae');
+      const valVel = document.getElementById('val-vel');
+      const benchChip = document.getElementById('bench-chip');
+      const tagHiddenTxt = document.getElementById('tag-hidden-txt');
+      const biasCompareTxt = document.getElementById('bias-compare-txt');
+      const biasDeltaChip = document.getElementById('bias-delta-chip');
+
+      let dispMetrics = { median: 4.93, mae: 5.06, vel: 3.23, ho: 94.0 };
+      let metricRaf = null;
+
+      function animateMetrics(target, chipLabel) {
+        cancelAnimationFrame(metricRaf);
+        const start = { ...dispMetrics };
+        const t0 = performance.now();
+        benchChip.textContent = chipLabel;
+        function tick(now) {
+          const p = Math.min((now - t0) / 320, 1);
+          const e = 1 - Math.pow(1 - p, 3);
+          dispMetrics.median = start.median + (target.median - start.median) * e;
+          dispMetrics.mae = start.mae + (target.mae - start.mae) * e;
+          dispMetrics.vel = start.vel + (target.vel - start.vel) * e;
+          dispMetrics.ho = start.ho + (target.ho - start.ho) * e;
+          valMedian.textContent = `${dispMetrics.median.toFixed(2)} m`;
+          valHo.textContent = `${dispMetrics.ho.toFixed(1)}%`;
+          valMae.textContent = `${dispMetrics.mae.toFixed(2)} m`;
+          valVel.textContent = `${dispMetrics.vel.toFixed(2)} m/s`;
+          tagHiddenTxt.textContent = `HIDDEN CAR (${dispMetrics.median.toFixed(2)}m Err)`;
+          if (p < 1) metricRaf = requestAnimationFrame(tick);
+        }
+        metricRaf = requestAnimationFrame(tick);
+      }
+
+      function refreshBenchmarks() {
+        const b = BENCHMARKS[state.activeModel];
+        const target = { ...b };
+        let chip = b.chip;
+        if (!state.physicsBias && state.activeModel !== 'mlp') {
+          target.median = 5.80;
+          target.mae = 5.74;
+          target.ho = 90.7;
+          chip = '+17.6% err';
+        }
+        const degraded = (!state.physicsBias || state.activeModel === 'mlp');
+        valMedian.style.color = degraded ? '#ffb020' : '#00e5ff';
+        benchChip.className = degraded ? 'pill pill-crimson' : 'pill pill-cyan';
+        benchChip.style.padding = '1px 6px';
+        benchChip.style.fontSize = '9px';
+        animateMetrics(target, chip);
+      }
+
+      const segTabs = document.querySelectorAll('.seg-tab');
+      segTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          state.activeModel = tab.dataset.model;
+          segTabs.forEach(t => {
+            const act = t.dataset.model === state.activeModel;
+            t.classList.toggle('active', act);
+            t.setAttribute('aria-selected', String(act));
+          });
+          refreshBenchmarks();
+        });
+      });
+
+      document.getElementById('chk-physics').addEventListener('change', (e) => {
+        state.physicsBias = e.target.checked;
+        if (state.physicsBias) {
+          biasCompareTxt.textContent = '4.93 m (ON) vs 5.80 m';
+          biasCompareTxt.style.color = '#00e5ff';
+          biasDeltaChip.textContent = '-15.0% err';
+          biasDeltaChip.className = 'pill pill-cyan';
+        } else {
+          biasCompareTxt.textContent = '5.80 m (OFF) vs 4.93 m';
+          biasCompareTxt.style.color = '#ffb020';
+          biasDeltaChip.textContent = '+17.6% err';
+          biasDeltaChip.className = 'pill pill-crimson';
+        }
+        biasDeltaChip.style.padding = '1px 6px';
+        biasDeltaChip.style.fontSize = '9.5px';
+        refreshBenchmarks();
+      });
+
+      // Multipath Ray Inspector Rows (Cyan / Amber / Magenta accents)
+      const RAY_BUNDLES = [
+        { id: 'ALL', label: 'ALL RAYS (COMPOSITE)', icon: 'ico-ray', color: '#00e5ff', delay: '112–175 ns', gain: '-68 dBm', doppler: '+280 Hz', pts: [] },
+        { id: 'B1-SPECULAR', label: 'B1-SPECULAR (Amber)', icon: 'ico-b1', color: '#ffb020', delay: '112 ns', gain: '-68 dBm', doppler: '+280 Hz', pts: [] },
+        { id: 'B2-CANYON', label: 'B2-CANYON (Cyan)', icon: 'ico-b2', color: '#00e5ff', delay: '148 ns', gain: '-74 dBm', doppler: '+245 Hz', pts: [] },
+        { id: 'DIF-CORNER', label: 'DIF-CORNER (Amber)', icon: 'ico-dif', color: '#ffc94d', delay: '126 ns', gain: '-79 dBm', doppler: '+262 Hz', pts: [] },
+        { id: 'DIFFUSE-SCATTER', label: 'DIFFUSE-SCATTER (Magenta)', icon: 'ico-doppler', color: '#e040fb', delay: '175 ns', gain: '-85 dBm', doppler: '+195 Hz', pts: [] }
+      ];
+
+      const rayRowsWrap = document.getElementById('ray-rows');
+      const rayRowEls = {};
+      RAY_BUNDLES.forEach(ray => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = ray.id === 'ALL' ? 'ray-row selected' : 'ray-row';
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', String(ray.id === 'ALL'));
+
+        const topDiv = document.createElement('div');
+        topDiv.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:4px;';
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'mono';
+        titleSpan.style.cssText = `font-size:10px;font-weight:700;display:inline-flex;align-items:center;gap:5px;color:${ray.color};`;
+        titleSpan.appendChild(createDuotoneIcon(ray.icon, 'ts-icon ts-icon-sm'));
+        titleSpan.appendChild(document.createTextNode(ray.label));
+        topDiv.appendChild(titleSpan);
+
+        const metaDiv = document.createElement('div');
+        metaDiv.className = 'mono';
+        metaDiv.style.cssText = 'display:flex;justify-content:space-between;font-size:9px;color:#c7d9f2;padding-left:19px;';
+        metaDiv.innerHTML = `<span>Delay: ${ray.delay}</span><span>${ray.gain}</span><span>${ray.doppler}</span>`;
+
+        btn.appendChild(topDiv);
+        btn.appendChild(metaDiv);
+        btn.addEventListener('click', () => {
+          state.selectedRay = ray.id;
+          Object.entries(rayRowEls).forEach(([id, el]) => {
+            const sel = id === state.selectedRay;
+            el.classList.toggle('selected', sel);
+            el.setAttribute('aria-selected', String(sel));
+          });
+        });
+        rayRowsWrap.appendChild(btn);
+        rayRowEls[ray.id] = btn;
+      });
+
+      // =========================================================================
+      // 3. 3D TRAJECTORY, OCCLUSION & PERSPECTIVE PROJECTION MATH
+      // =========================================================================
+      const GNB1_POS = { x: -11.5, y: 29.5, z: 11.5 };
+      const GNB2_POS = { x: 11.5, y: 31.5, z: -11.5 };
+
+      function evalHiddenCar(p) {
+        const s = Math.max(0, Math.min(1, p));
+        if (s < 0.62) {
+          const u = s / 0.62;
+          return { x: 3.4, z: 36 - u * 31.5, yaw: Math.PI, tx: 0, tz: -1 };
+        }
+        const u = (s - 0.62) / 0.38;
+        return { x: 3.4 - u * 36, z: 4.5, yaw: -Math.PI * 0.5, tx: -1, tz: 0 };
+      }
+
+      function evalEgoV2xCar(p, safetyOn) {
+        const s = Math.max(0, Math.min(1, p));
+        if (safetyOn) {
+          const brakeU = Math.min(1, s / 0.58);
+          const ease = 1 - Math.pow(1 - brakeU, 2.2);
+          const z = 34 - ease * 21.2;
+          return { x: -3.4, z, yaw: 0, braking: s >= 0.24 && s < 0.88, stopped: s >= 0.88 };
+        }
+        const z = 34 - s * 46;
+        return { x: -3.4, z, yaw: 0, braking: false, stopped: false };
+      }
+
+      function segBox2D(ax, az, bx, bz, minX, maxX, minZ, maxZ) {
+        let t0 = 0, t1 = 1;
+        const dx = bx - ax, dz = bz - az;
+        const checks = [
+          [-dx, ax - minX], [dx, maxX - ax],
+          [-dz, az - minZ], [dz, maxZ - az]
+        ];
+        for (const [p, q] of checks) {
+          if (Math.abs(p) < 1e-8) {
+            if (q < 0) return null;
+          } else {
+            const r = q / p;
+            if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+            else { if (r < t0) return null; if (r < t1) t1 = r; }
+          }
+        }
+        return t0 <= t1 ? t0 : null;
+      }
+
+      function checkSeCornerOcclusion(tx, rx) {
+        const tHit = segBox2D(tx.x, tx.z, rx.x, rx.z, 10, 36, 10, 36);
+        if (tHit === null) return { occluded: false, hit: rx };
+        const yAtHit = tx.y + (rx.y - tx.y) * tHit;
+        if (yAtHit <= 31) {
+          return {
+            occluded: true,
+            hit: { x: tx.x + (rx.x - tx.x) * tHit, y: Math.max(0.5, yAtHit), z: tx.z + (rx.z - tx.z) * tHit }
+          };
+        }
+        return { occluded: false, hit: rx };
+      }
+
+      function mirrorWallX(tx, rx, wallX) {
+        const denom = (2 * wallX - tx.x - rx.x);
+        const t = Math.abs(denom) < 1e-5 ? 0.45 : Math.max(0.08, Math.min(0.92, (wallX - tx.x) / denom));
+        return {
+          x: wallX,
+          y: Math.max(1.2, tx.y + (rx.y - tx.y) * t),
+          z: tx.z + (rx.z - tx.z) * t
+        };
+      }
+
+      function pointAlongPolyline(pts, u) {
+        if (!pts || pts.length === 0) return { x: 0, y: 1, z: 0 };
+        if (pts.length === 1) return { ...pts[0] };
+        const clampedU = Math.max(0, Math.min(0.999999, Number.isFinite(u) ? u : 0));
+        const segLens = [];
+        let total = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y, pts[i + 1].z - pts[i].z);
+          segLens.push(d);
+          total += d;
+        }
+        if (total < 1e-6) return { ...pts[0] };
+        let rem = clampedU * total;
+        for (let i = 0; i < segLens.length; i++) {
+          if (rem <= segLens[i] || i === segLens.length - 1) {
+            const frac = segLens[i] > 1e-6 ? Math.max(0, Math.min(1, rem / segLens[i])) : 0;
+            return {
+              x: pts[i].x + (pts[i + 1].x - pts[i].x) * frac,
+              y: pts[i].y + (pts[i + 1].y - pts[i].y) * frac,
+              z: pts[i].z + (pts[i + 1].z - pts[i].z) * frac
+            };
+          }
+          rem -= segLens[i];
+        }
+        return { ...pts[pts.length - 1] };
+      }
+
+      function project3D(pt, w, h) {
+        const fx = state.camTarget.x - state.camPos.x;
+        const fy = state.camTarget.y - state.camPos.y;
+        const fz = state.camTarget.z - state.camPos.z;
+        const fLen = Math.hypot(fx, fy, fz) || 1;
+        const f = { x: fx / fLen, y: fy / fLen, z: fLen ? fz / fLen : 1 };
+
+        // Right = forward x worldUp(0,1,0)
+        let rx = -f.z, ry = 0, rz = f.x;
+        const rLen = Math.hypot(rx, ry, rz) || 1;
+        rx /= rLen; ry /= rLen; rz /= rLen;
+
+        // Up = right x forward
+        const ux = ry * f.z - rz * f.y;
+        const uy = rz * f.x - rx * f.z;
+        const uz = rx * f.y - ry * f.x;
+
+        const dx = pt.x - state.camPos.x;
+        const dy = pt.y - state.camPos.y;
+        const dz = pt.z - state.camPos.z;
+
+        const camX = dx * rx + dy * ry + dz * rz;
+        const camY = dx * ux + dy * uy + dz * uz;
+        const camZ = dx * f.x + dy * f.y + dz * f.z;
+
+        if (camZ <= 0.4) return { visible: false, sx: 0, sy: 0, z: camZ };
+        const fovScale = (h * 0.66) / camZ;
+        return {
+          visible: true,
+          sx: w * 0.5 + camX * fovScale,
+          sy: h * 0.5 - camY * fovScale,
+          z: camZ
+        };
+      }
+
+      // =========================================================================
+      // 4. PAINTER'S ALGORITHM 3D SCENE RENDERER (MULTI-PART CARS & VOLUMETRICS)
+      // =========================================================================
+      const sceneCanvas = document.getElementById('scene-canvas');
+      const ctx = sceneCanvas.getContext('2d');
+
+      function render3DScene(hiddenPose, egoPose, estPos, occ, hoActive, b1Hit) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth, h = window.innerHeight;
+        if (sceneCanvas.width !== Math.floor(w * dpr) || sceneCanvas.height !== Math.floor(h * dpr)) {
+          sceneCanvas.width = Math.floor(w * dpr);
+          sceneCanvas.height = Math.floor(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // 1. Deep Near-Black Navy Sky Gradient
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#03060e');
+        sky.addColorStop(0.52, '#070f21');
+        sky.addColorStop(0.82, '#0c1a36');
+        sky.addColorStop(1, '#050a16');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        function line3D(a, b, color, width, dash = []) {
+          const pa = project3D(a, w, h), pb = project3D(b, w, h);
+          if (!pa.visible || !pb.visible) return;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          ctx.moveTo(pa.sx, pa.sy);
+          ctx.lineTo(pb.sx, pb.sy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function poly3D(pts, fill, stroke, lineWidth = 1) {
+          const proj = pts.map(p => project3D(p, w, h));
+          if (proj.some(p => !p.visible)) return;
+          ctx.save();
+          ctx.beginPath();
+          proj.forEach((p, i) => i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+          ctx.closePath();
+          if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+          if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
+          ctx.restore();
+        }
+
+        // 2. Ground Plane, CAD Grid & Asphalt Intersection
+        for (let g = -75; g <= 75; g += 15) {
+          line3D({ x: -75, y: 0, z: g }, { x: 75, y: 0, z: g }, 'rgba(0, 229, 255, 0.08)', 1);
+          line3D({ x: g, y: 0, z: -75 }, { x: g, y: 0, z: 75 }, 'rgba(0, 229, 255, 0.08)', 1);
+        }
+
+        poly3D([{ x: -70, y: 0.01, z: -8 }, { x: 70, y: 0.01, z: -8 }, { x: 70, y: 0.01, z: 8 }, { x: -70, y: 0.01, z: 8 }], '#0d1526', null);
+        poly3D([{ x: -8, y: 0.01, z: -70 }, { x: 8, y: 0.01, z: -70 }, { x: 8, y: 0.01, z: 70 }, { x: -8, y: 0.01, z: 70 }], '#0d1526', null);
+
+        // Amber Lane Dividers & Crosswalks
+        [-0.22, 0.22].forEach(off => {
+          line3D({ x: -65, y: 0.02, z: off }, { x: -11, y: 0.02, z: off }, 'rgba(255, 176, 32, 0.75)', 1.4);
+          line3D({ x: 11, y: 0.02, z: off }, { x: 65, y: 0.02, z: off }, 'rgba(255, 176, 32, 0.75)', 1.4);
+          line3D({ x: off, y: 0.02, z: -65 }, { x: off, y: 0.02, z: -11 }, 'rgba(255, 176, 32, 0.75)', 1.4);
+          line3D({ x: off, y: 0.02, z: 11 }, { x: off, y: 0.02, z: 65 }, 'rgba(255, 176, 32, 0.75)', 1.4);
+        });
+        for (let s = -6.2; s <= 6.2; s += 2.05) {
+          poly3D([{ x: -10.5, y: 0.02, z: s - 0.35 }, { x: -8.3, y: 0.02, z: s - 0.35 }, { x: -8.3, y: 0.02, z: s + 0.35 }, { x: -10.5, y: 0.02, z: s + 0.35 }], 'rgba(186, 214, 247, 0.52)', null);
+          poly3D([{ x: 8.3, y: 0.02, z: s - 0.35 }, { x: 10.5, y: 0.02, z: s - 0.35 }, { x: 10.5, y: 0.02, z: s + 0.35 }, { x: 8.3, y: 0.02, z: s + 0.35 }], 'rgba(186, 214, 247, 0.52)', null);
+          poly3D([{ x: s - 0.35, y: 0.02, z: -10.5 }, { x: s + 0.35, y: 0.02, z: -10.5 }, { x: s + 0.35, y: 0.02, z: -8.3 }, { x: s - 0.35, y: 0.02, z: -8.3 }], 'rgba(186, 214, 247, 0.52)', null);
+          poly3D([{ x: s - 0.35, y: 0.02, z: 8.3 }, { x: s + 0.35, y: 0.02, z: 8.3 }, { x: s + 0.35, y: 0.02, z: 10.5 }, { x: s - 0.35, y: 0.02, z: 10.5 }], 'rgba(186, 214, 247, 0.52)', null);
+        }
+
+        // Proactive Handover Zone Box (NE Corner Approach)
+        poly3D(
+          [{ x: 0.5, y: 0.03, z: 1.0 }, { x: 9.5, y: 0.03, z: 1.0 }, { x: 9.5, y: 0.03, z: 11.0 }, { x: 0.5, y: 0.03, z: 11.0 }],
+          hoActive ? 'rgba(255, 176, 32, 0.22)' : 'rgba(0, 229, 255, 0.07)',
+          hoActive ? '#ffb020' : 'rgba(0, 229, 255, 0.45)',
+          1.4
+        );
+
+        // 3. V2X Accident Prevention Braking Shield OR Blind-Corner Collision Hazard Zone
+        if (state.v2xSafety) {
+          const pulse = 0.22 + Math.sin(state.time * 5) * 0.07;
+          poly3D(
+            [{ x: -11.2, y: 0.04, z: -4.4 }, { x: -7.5, y: 0.04, z: -4.4 }, { x: -7.5, y: 0.04, z: -0.8 }, { x: -11.2, y: 0.04, z: -0.8 }],
+            `rgba(0, 229, 255, ${pulse.toFixed(2)})`,
+            '#00e5ff',
+            2.0
+          );
+        } else {
+          const warnPulse = 0.25 + Math.sin(state.time * 8) * 0.14;
+          poly3D(
+            [{ x: -4.5, y: 0.04, z: -4.5 }, { x: 5.5, y: 0.04, z: -4.5 }, { x: 5.5, y: 0.04, z: 5.5 }, { x: -4.5, y: 0.04, z: 5.5 }],
+            `rgba(255, 176, 32, ${warnPulse.toFixed(2)})`,
+            '#ffb020',
+            2.2
+          );
+        }
+
+        // 4. Painter's Algorithm Depth-Sorted 3D Entities (Buildings + Detailed Multi-Part Sedans)
+        const renderables = [];
+
+        function queueBuilding(cx, cz, bw, bd, bh, wallFill, roofFill, edgeStroke, isBlindCorner = false) {
+          const hw = bw / 2, hd = bd / 2;
+          const b = [
+            { x: cx - hw, y: 0, z: cz - hd }, { x: cx + hw, y: 0, z: cz - hd },
+            { x: cx + hw, y: 0, z: cz + hd }, { x: cx - hw, y: 0, z: cz + hd }
+          ];
+          const t = b.map(p => ({ x: p.x, y: bh, z: p.z }));
+          const dist = Math.hypot(cx - state.camPos.x, bh * 0.4 - state.camPos.y, cz - state.camPos.z);
+
+          renderables.push({
+            dist,
+            draw: () => {
+              const faces = [
+                { pts: [b[0], b[1], t[1], t[0]], fill: wallFill },
+                { pts: [b[1], b[2], t[2], t[1]], fill: wallFill },
+                { pts: [b[2], b[3], t[3], t[2]], fill: wallFill },
+                { pts: [b[3], b[0], t[0], t[3]], fill: wallFill },
+                { pts: [t[0], t[1], t[2], t[3]], fill: roofFill }
+              ].map(f => {
+                const mx = (f.pts[0].x + f.pts[2].x) * 0.5;
+                const my = (f.pts[0].y + f.pts[2].y) * 0.5;
+                const mz = (f.pts[0].z + f.pts[2].z) * 0.5;
+                return { ...f, fDist: Math.hypot(mx - state.camPos.x, my - state.camPos.y, mz - state.camPos.z) };
+              }).sort((a, bFace) => bFace.fDist - a.fDist);
+
+              faces.forEach(f => poly3D(f.pts, f.fill, edgeStroke, 1.15));
+
+              for (let wy = 5; wy < bh - 2; wy += 5.5) {
+                line3D({ x: b[0].x, y: wy, z: b[0].z }, { x: b[1].x, y: wy, z: b[1].z }, 'rgba(0, 229, 255, 0.16)', 1);
+                line3D({ x: b[3].x, y: wy, z: b[3].z }, { x: b[0].x, y: wy, z: b[0].z }, 'rgba(0, 229, 255, 0.16)', 1);
+              }
+
+              if (isBlindCorner) {
+                line3D({ x: cx - hw, y: 0, z: cz - hd }, { x: cx - hw, y: bh, z: cz - hd }, '#ffb020', 3.2);
+              }
+            }
+          });
+        }
+
+        // Detailed Multi-Part 3D Sedan: sculpted chassis, wheel arches, tires, multi-spoke rims,
+        // brake glow, tapered cabin glass, side mirrors, shark-fin antenna, dual LED headlamps & ground beams, rear light bar
+        function queueDetailedSedan(cx, cz, yaw, bodyFill, cabinFill, accentColor, brakeLights = false, beamColor = 'rgba(0, 229, 255, 0.24)') {
+          const bw = 2.18, bd = 4.55, skirtY = 0.24, beltY = 0.90, roofY = 1.56;
+          const hw = bw / 2, hd = bd / 2;
+          const cos = Math.cos(yaw), sin = Math.sin(yaw);
+          function rot(lx, ly, lz) {
+            return {
+              x: cx + lx * cos + lz * sin,
+              y: ly,
+              z: cz - lx * sin + lz * cos
+            };
+          }
+
+          // Lower sculpted chassis (nose tapers slightly at +lz front, tail at -lz rear)
+          const lb = [
+            rot(-hw, skirtY, -hd), rot(hw, skirtY, -hd),
+            rot(hw, skirtY, hd), rot(-hw, skirtY, hd)
+          ];
+          const lt = [
+            rot(-hw * 0.98, beltY, -hd * 0.96), rot(hw * 0.98, beltY, -hd * 0.96),
+            rot(hw * 0.94, beltY * 0.95, hd * 0.98), rot(-hw * 0.94, beltY * 0.95, hd * 0.98)
+          ];
+
+          // Tapered greenhouse cabin
+          const cw = hw * 0.80;
+          const cb = [
+            rot(-cw, beltY, -hd * 0.34), rot(cw, beltY, -hd * 0.34),
+            rot(cw, beltY, hd * 0.26), rot(-cw, beltY, hd * 0.26)
+          ];
+          const ct = [
+            rot(-cw * 0.86, roofY, -hd * 0.16), rot(cw * 0.86, roofY, -hd * 0.16),
+            rot(cw * 0.86, roofY, hd * 0.10), rot(-cw * 0.86, roofY, hd * 0.10)
+          ];
+
+          // 4 Wheel assemblies (FL, FR, RL, RR)
+          const wheelSpecs = [
+            { lx: -hw - 0.05, ly: 0.38, lz: hd * 0.62 },
+            { lx: hw + 0.05, ly: 0.38, lz: hd * 0.62 },
+            { lx: -hw - 0.05, ly: 0.38, lz: -hd * 0.62 },
+            { lx: hw + 0.05, ly: 0.38, lz: -hd * 0.62 }
+          ];
+
+          const dist = Math.hypot(cx - state.camPos.x, 0.85 - state.camPos.y, cz - state.camPos.z);
+
+          renderables.push({
+            dist,
+            draw: () => {
+              // Ground shadow & dual LED headlight ground beams (+lz forward)
+              poly3D(
+                [rot(-hw * 1.06, 0.02, -hd * 1.05), rot(hw * 1.06, 0.02, -hd * 1.05), rot(hw * 1.06, 0.02, hd * 1.05), rot(-hw * 1.06, 0.02, hd * 1.05)],
+                'rgba(2, 6, 15, 0.75)', null
+              );
+              poly3D(
+                [rot(-hw * 0.72, 0.03, hd), rot(-hw * 1.35, 0.03, hd + 8.5), rot(-hw * 0.15, 0.03, hd + 8.5), rot(-hw * 0.48, 0.03, hd)],
+                beamColor, null
+              );
+              poly3D(
+                [rot(hw * 0.48, 0.03, hd), rot(hw * 0.15, 0.03, hd + 8.5), rot(hw * 1.35, 0.03, hd + 8.5), rot(hw * 0.72, 0.03, hd)],
+                beamColor, null
+              );
+
+              // Sculpted lower chassis faces (back-to-front)
+              const chassisFaces = [
+                { pts: [lb[0], lb[1], lt[1], lt[0]], fill: bodyFill },
+                { pts: [lb[1], lb[2], lt[2], lt[1]], fill: bodyFill },
+                { pts: [lb[2], lb[3], lt[3], lt[2]], fill: bodyFill },
+                { pts: [lb[3], lb[0], lt[0], lt[3]], fill: bodyFill },
+                { pts: [lt[0], lt[1], lt[2], lt[3]], fill: bodyFill }
+              ].map(f => {
+                const mx = (f.pts[0].x + f.pts[2].x) * 0.5;
+                const my = (f.pts[0].y + f.pts[2].y) * 0.5;
+                const mz = (f.pts[0].z + f.pts[2].z) * 0.5;
+                return { ...f, fDist: Math.hypot(mx - state.camPos.x, my - state.camPos.y, mz - state.camPos.z) };
+              }).sort((a, bFace) => bFace.fDist - a.fDist);
+              chassisFaces.forEach(f => poly3D(f.pts, f.fill, accentColor, 1.25));
+
+              // Wheel arches, tires, multi-spoke rims & brake glow
+              wheelSpecs.forEach(ws => {
+                const pWc = project3D(rot(ws.lx, ws.ly, ws.lz), w, h);
+                if (!pWc.visible) return;
+                const rPx = Math.max(3.8, (0.39 / Math.max(pWc.z, 1)) * (h * 0.54));
+                ctx.save();
+                // Wheel arch highlight
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(pWc.sx, pWc.sy, rPx * 1.15, Math.PI, Math.PI * 2);
+                ctx.stroke();
+
+                // Tire
+                ctx.fillStyle = '#070b14';
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.arc(pWc.sx, pWc.sy, rPx, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Brake disc / caliper glow when braking
+                if (brakeLights) {
+                  ctx.fillStyle = 'rgba(255, 176, 32, 0.55)';
+                  ctx.beginPath();
+                  ctx.arc(pWc.sx, pWc.sy, rPx * 0.64, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+
+                // Multi-spoke rim
+                ctx.strokeStyle = '#e2f1ff';
+                ctx.lineWidth = 1.1;
+                for (let sp = 0; sp < 5; sp++) {
+                  const a = (sp / 5) * Math.PI * 2 + state.time * 4;
+                  ctx.beginPath();
+                  ctx.moveTo(pWc.sx, pWc.sy);
+                  ctx.lineTo(pWc.sx + Math.cos(a) * rPx * 0.56, pWc.sy + Math.sin(a) * rPx * 0.56);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              });
+
+              // Tapered cabin glass & roof panel
+              const cabinFaces = [
+                { pts: [cb[0], cb[1], ct[1], ct[0]], fill: 'rgba(10, 26, 48, 0.88)' },
+                { pts: [cb[1], cb[2], ct[2], ct[1]], fill: cabinFill },
+                { pts: [cb[2], cb[3], ct[3], ct[2]], fill: 'rgba(10, 26, 48, 0.88)' },
+                { pts: [cb[3], cb[0], ct[0], ct[3]], fill: cabinFill },
+                { pts: [ct[0], ct[1], ct[2], ct[3]], fill: bodyFill }
+              ].map(f => {
+                const mx = (f.pts[0].x + f.pts[2].x) * 0.5;
+                const my = (f.pts[0].y + f.pts[2].y) * 0.5;
+                const mz = (f.pts[0].z + f.pts[2].z) * 0.5;
+                return { ...f, fDist: Math.hypot(mx - state.camPos.x, my - state.camPos.y, mz - state.camPos.z) };
+              }).sort((a, bFace) => bFace.fDist - a.fDist);
+              cabinFaces.forEach(f => poly3D(f.pts, f.fill, 'rgba(0, 229, 255, 0.55)', 1.0));
+
+              // Side mirrors & roof shark-fin 6G antenna
+              [-cw - 0.14, cw + 0.14].forEach(mx => {
+                const pM = project3D(rot(mx, beltY + 0.04, hd * 0.24), w, h);
+                if (pM.visible) {
+                  ctx.fillStyle = accentColor;
+                  ctx.fillRect(pM.sx - 2.5, pM.sy - 1.8, 5, 3.6);
+                }
+              });
+              line3D(rot(0, roofY, -hd * 0.12), rot(0, roofY + 0.18, -hd * 0.22), accentColor, 2.2);
+
+              // Dual LED Headlamps (+lz front)
+              const hlL = project3D(rot(-hw * 0.68, 0.60, hd + 0.04), w, h);
+              const hlR = project3D(rot(hw * 0.68, 0.60, hd + 0.04), w, h);
+              [hlL, hlR].forEach(p => {
+                if (!p.visible) return;
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = '#00e5ff';
+                ctx.shadowBlur = 11;
+                ctx.beginPath();
+                ctx.arc(p.sx, p.sy, 3.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+              });
+
+              // Rear Light Bar & Dynamic Brake Glow (-lz rear)
+              line3D(rot(-hw * 0.76, 0.62, -hd - 0.04), rot(hw * 0.76, 0.62, -hd - 0.04), brakeLights ? '#ffb020' : '#e040fb', brakeLights ? 4.2 : 2.5);
+              const tlL = project3D(rot(-hw * 0.72, 0.62, -hd - 0.04), w, h);
+              const tlR = project3D(rot(hw * 0.72, 0.62, -hd - 0.04), w, h);
+              [tlL, tlR].forEach(p => {
+                if (!p.visible) return;
+                ctx.fillStyle = brakeLights ? '#ffb020' : '#e040fb';
+                ctx.shadowColor = brakeLights ? '#ffb020' : '#e040fb';
+                ctx.shadowBlur = brakeLights ? 15 : 8;
+                ctx.beginPath();
+                ctx.arc(p.sx, p.sy, brakeLights ? 5.0 : 3.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+              });
+            }
+          });
+        }
+
+        // Four Urban Canyon Skyscrapers
+        queueBuilding(-23, -23, 26, 26, 30, 'rgba(12, 24, 46, 0.90)', 'rgba(18, 36, 66, 0.95)', 'rgba(0, 229, 255, 0.32)');
+        queueBuilding(23, -23, 26, 26, 32, 'rgba(12, 24, 46, 0.90)', 'rgba(18, 36, 66, 0.95)', 'rgba(0, 229, 255, 0.32)');
+        queueBuilding(-23, 23, 26, 26, 28, 'rgba(12, 24, 46, 0.90)', 'rgba(18, 36, 66, 0.95)', 'rgba(0, 229, 255, 0.42)');
+        // SE 90° Blind-Corner Occluder Building
+        queueBuilding(23, 23, 26, 26, 31, 'rgba(20, 24, 38, 0.92)', 'rgba(34, 34, 48, 0.96)', '#ffb020', true);
+
+        // Detailed Multi-Part Hidden Target Sedan (Cyan & Amber)
+        queueDetailedSedan(hiddenPose.x, hiddenPose.z, hiddenPose.yaw, '#0c243c', 'rgba(0, 229, 255, 0.24)', '#00e5ff', false, 'rgba(0, 229, 255, 0.20)');
+
+        // Detailed Multi-Part Cross-Traffic Ego V2X Sedan (Amber / Cyan Brake & Safety Glow)
+        queueDetailedSedan(
+          egoPose.x, egoPose.z, egoPose.yaw,
+          '#182034', 'rgba(255, 176, 32, 0.20)',
+          state.v2xSafety ? '#00e5ff' : '#ffb020',
+          egoPose.braking,
+          state.v2xSafety ? 'rgba(0, 229, 255, 0.22)' : 'rgba(255, 176, 32, 0.26)'
+        );
+
+        renderables.sort((a, b) => b.dist - a.dist);
+        renderables.forEach(item => item.draw());
+
+        // 5. Rooftop 28 GHz Phased-Array Sector Towers (gNB-1 & gNB-2)
+        function drawTower(basePos, topPos, color) {
+          line3D(basePos, topPos, '#00e5ff', 3.2);
+          // Sector array cross-arm
+          line3D({ x: topPos.x - 1.4, y: topPos.y - 1.2, z: topPos.z }, { x: topPos.x + 1.4, y: topPos.y - 1.2, z: topPos.z }, color, 2.2);
+          const pTop = project3D(topPos, w, h);
+          if (pTop.visible) {
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.arc(pTop.sx, pTop.sy, 5.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+        }
+        drawTower({ x: -11.5, y: 28, z: 11.5 }, GNB1_POS, '#00e5ff');
+        drawTower({ x: 11.5, y: 30, z: -11.5 }, GNB2_POS, '#ffb020');
+
+        // 6. Dashed Amber 'LoS = 0 BLOCKED' Line
+        const rxPod = { x: hiddenPose.x, y: 1.65, z: hiddenPose.z };
+        if (occ.occluded) {
+          line3D(GNB1_POS, occ.hit, '#ffb020', 2.4, [7, 5]);
+        } else {
+          line3D(GNB1_POS, rxPod, '#00e5ff', 2.2, [7, 5]);
+        }
+
+        // 7. Volumetric Multipath Ray Tubes + Animated Travelling Pulses
+        const waveU = (state.time * 1.45) % 1;
+        RAY_BUNDLES.slice(1).forEach((ray, idx) => {
+          const isolated = state.selectedRay !== 'ALL' && state.selectedRay !== ray.id;
+          ctx.save();
+          ctx.globalAlpha = isolated ? 0.14 : 0.96;
+          for (let i = 0; i < ray.pts.length - 1; i++) {
+            // Outer volumetric glow tube
+            line3D(ray.pts[i], ray.pts[i + 1], ray.color, isolated ? 3.5 : 8.5);
+            // Crisp inner core
+            line3D(ray.pts[i], ray.pts[i + 1], '#f1f7ff', isolated ? 1.0 : 2.1);
+          }
+          if (!isolated) {
+            const pPulse = project3D(pointAlongPolyline(ray.pts, (waveU + idx * 0.22) % 1), w, h);
+            if (pPulse.visible) {
+              ctx.fillStyle = '#ffffff';
+              ctx.shadowColor = ray.color;
+              ctx.shadowBlur = 14;
+              ctx.beginPath();
+              ctx.arc(pPulse.sx, pPulse.sy, 4.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.shadowBlur = 0;
+            }
+          }
+          ctx.restore();
+        });
+
+        // Glowing Specular Wall Hotspot on B1 Reflection Point
+        const pB1 = project3D(b1Hit, w, h);
+        if (pB1.visible) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 176, 32, 0.34)';
+          ctx.beginPath();
+          ctx.arc(pB1.sx, pB1.sy, 11 + Math.sin(state.time * 6) * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffb020';
+          ctx.beginPath();
+          ctx.arc(pB1.sx, pB1.sy, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 8. Active Serving Beam (gNB-1 -> gNB-2 Handover) & 6G V2X Hazard Alert Beam
+        const activeGnb = hoActive ? GNB2_POS : GNB1_POS;
+        line3D(activeGnb, rxPod, hoActive ? 'rgba(255, 176, 32, 0.65)' : 'rgba(0, 229, 255, 0.50)', 5.5);
+
+        if (state.v2xSafety && state.progress >= 0.24) {
+          const egoPod = { x: egoPose.x, y: 1.65, z: egoPose.z };
+          line3D(GNB1_POS, egoPod, '#00e5ff', 2.5, [5, 4]);
+          const pV2xPulse = project3D(pointAlongPolyline([GNB1_POS, egoPod], (state.time * 2.2) % 1), w, h);
+          if (pV2xPulse.visible) {
+            ctx.fillStyle = '#00e5ff';
+            ctx.shadowColor = '#00e5ff';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(pV2xPulse.sx, pV2xPulse.sy, 4.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+        }
+
+        // 9. PC-GAT Predicted Uncertainty Ring around Hidden Car
+        const pEst = project3D(estPos, w, h);
+        if (pEst.visible) {
+          const rad = (state.physicsBias && state.activeModel !== 'mlp') ? 22 : 36;
+          ctx.save();
+          ctx.strokeStyle = (state.physicsBias && state.activeModel !== 'mlp') ? '#00e5ff' : '#ffb020';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.ellipse(pEst.sx, pEst.sy, rad, rad * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 5. CHANNEL PDP OSCILLOSCOPE & PC-GAT INTERSECTION RADAR CANVASES
+      // =========================================================================
+      const pdpCanvas = document.getElementById('pdp-canvas');
+      const pdpCtx = pdpCanvas.getContext('2d');
+      const pdpPeak = document.getElementById('pdp-peak');
+
+      function renderPDP(isOccluded) {
+        const w = pdpCanvas.width, h = pdpCanvas.height;
+        pdpCtx.clearRect(0, 0, w, h);
+        pdpCtx.strokeStyle = 'rgba(0, 229, 255, 0.14)';
+        pdpCtx.lineWidth = 1;
+        for (let x = 24; x < w; x += 38) { pdpCtx.beginPath(); pdpCtx.moveTo(x, 0); pdpCtx.lineTo(x, h); pdpCtx.stroke(); }
+        for (let y = 20; y < h; y += 22) { pdpCtx.beginPath(); pdpCtx.moveTo(0, y); pdpCtx.lineTo(w, y); pdpCtx.stroke(); }
+
+        const jitter = Math.sin(state.time * 4.5) * 0.8;
+        const taps = [
+          { ns: 28, dbm: isOccluded ? -99 : -60, color: isOccluded ? '#64748b' : '#00e5ff', tag: 'LoS' },
+          { ns: 112, dbm: -68 + jitter, color: '#ffb020', tag: 'B1' },
+          { ns: 126, dbm: -79 - jitter, color: '#ffc94d', tag: 'DIF' },
+          { ns: 148, dbm: -74 + jitter * 0.6, color: '#00e5ff', tag: 'B2' },
+          { ns: 175, dbm: -85 - jitter * 0.5, color: '#e040fb', tag: 'SCAT' }
+        ];
+        pdpPeak.textContent = `${(-68 + jitter).toFixed(1)} dBm`;
+        pdpCtx.font = '8px monospace';
+
+        taps.forEach(tap => {
+          const px = Math.max(14, Math.min(w - 18, (tap.ns / 200) * (w - 30) + 14));
+          const norm = Math.max(0.06, Math.min(1.0, (tap.dbm + 105) / 50));
+          const barH = norm * (h - 24);
+          pdpCtx.strokeStyle = tap.color;
+          pdpCtx.lineWidth = 2.8;
+          pdpCtx.beginPath();
+          pdpCtx.moveTo(px, h - 14);
+          pdpCtx.lineTo(px, h - 14 - barH);
+          pdpCtx.stroke();
+          pdpCtx.fillStyle = '#c7d9f2';
+          pdpCtx.fillText(tap.tag, px - 8, h - 3);
+        });
+      }
+
+      const radarCanvas = document.getElementById('radar-canvas');
+      const radarCtx = radarCanvas.getContext('2d');
+      const radarCoord = document.getElementById('radar-coord');
+
+      function renderRadar(hiddenPose, egoPose, estPos) {
+        const w = radarCanvas.width, h = radarCanvas.height;
+        const cx = w / 2, cy = h / 2;
+        radarCtx.clearRect(0, 0, w, h);
+
+        // Roads
+        radarCtx.fillStyle = 'rgba(14, 26, 48, 0.88)';
+        radarCtx.fillRect(cx - 16, 0, 32, h);
+        radarCtx.fillRect(0, cy - 16, w, 32);
+
+        // 4 Buildings (SE = Amber Blind Corner)
+        radarCtx.fillStyle = 'rgba(8, 15, 30, 0.95)';
+        radarCtx.strokeStyle = 'rgba(0, 229, 255, 0.25)';
+        radarCtx.lineWidth = 1;
+        radarCtx.fillRect(cx - 88, cy - 68, 72, 52); radarCtx.strokeRect(cx - 88, cy - 68, 72, 52);
+        radarCtx.fillRect(cx + 16, cy - 68, 72, 52); radarCtx.strokeRect(cx + 16, cy - 68, 72, 52);
+        radarCtx.fillRect(cx - 88, cy + 16, 72, 52); radarCtx.strokeRect(cx - 88, cy + 16, 72, 52);
+        radarCtx.fillStyle = 'rgba(255, 176, 32, 0.20)';
+        radarCtx.strokeStyle = '#ffb020';
+        radarCtx.fillRect(cx + 16, cy + 16, 72, 52);
+        radarCtx.strokeRect(cx + 16, cy + 16, 72, 52);
+
+        // Rotating Sweep Wedge + Line
+        const ang = (state.time * 2.1) % (Math.PI * 2);
+        radarCtx.strokeStyle = 'rgba(0, 229, 255, 0.72)';
+        radarCtx.lineWidth = 2;
+        radarCtx.beginPath();
+        radarCtx.moveTo(cx, cy);
+        radarCtx.lineTo(cx + Math.cos(ang) * 66, cy + Math.sin(ang) * 66);
+        radarCtx.stroke();
+
+        const sc = 1.65;
+        radarCtx.fillStyle = '#00e5ff';
+        radarCtx.fillRect(cx + GNB1_POS.x * sc - 3, cy + GNB1_POS.z * sc - 3, 6, 6);
+        radarCtx.fillStyle = '#ffb020';
+        radarCtx.fillRect(cx + GNB2_POS.x * sc - 3, cy + GNB2_POS.z * sc - 3, 6, 6);
+
+        const hx = cx + hiddenPose.x * sc, hy = cy + hiddenPose.z * sc;
+        const px = cx + estPos.x * sc, py = cy + estPos.z * sc;
+        radarCtx.strokeStyle = (state.physicsBias && state.activeModel !== 'mlp') ? '#00e5ff' : '#ffb020';
+        radarCtx.lineWidth = 1.4;
+        radarCtx.beginPath();
+        radarCtx.arc(px, py, (state.physicsBias && state.activeModel !== 'mlp') ? 8 : 14, 0, Math.PI * 2);
+        radarCtx.stroke();
+
+        radarCtx.fillStyle = '#00e5ff';
+        radarCtx.beginPath(); radarCtx.arc(hx, hy, 3.4, 0, Math.PI * 2); radarCtx.fill();
+
+        const ex = cx + egoPose.x * sc, ey = cy + egoPose.z * sc;
+        radarCtx.fillStyle = '#ffb020';
+        radarCtx.beginPath(); radarCtx.arc(ex, ey, 3.5, 0, Math.PI * 2); radarCtx.fill();
+
+        radarCoord.textContent = `(${hiddenPose.x.toFixed(1)},${hiddenPose.z.toFixed(1)})m`;
+      }
+
+      // =========================================================================
+      // 6. RAIL COLLAPSE, CINEMA MODE (H), KEYBOARD SHORTCUTS & 60 FPS LOOP
+      // =========================================================================
+      const btnToggleLeft = document.getElementById('btn-toggle-left');
+      const btnToggleRight = document.getElementById('btn-toggle-right');
+      function toggleLeftRail() {
+        const c = document.body.classList.toggle('left-collapsed');
+        btnToggleLeft.setAttribute('aria-expanded', String(!c));
+      }
+      function toggleRightRail() {
+        const c = document.body.classList.toggle('right-collapsed');
+        btnToggleRight.setAttribute('aria-expanded', String(!c));
+      }
+      btnToggleLeft.addEventListener('click', toggleLeftRail);
+      btnToggleRight.addEventListener('click', toggleRightRail);
+
+      const btnCinema = document.getElementById('btn-cinema');
+      function toggleCinema(force) {
+        state.cinemaMode = typeof force === 'boolean' ? force : !state.cinemaMode;
+        document.body.classList.toggle('cinema-active', state.cinemaMode);
+        btnCinema.setAttribute('aria-pressed', String(state.cinemaMode));
+      }
+      btnCinema.addEventListener('click', () => toggleCinema());
+      document.getElementById('btn-exit-cinema').addEventListener('click', () => toggleCinema(false));
+
+      const btnPlay = document.getElementById('btn-play');
+      const playLabel = document.getElementById('play-label');
+      function togglePlay() {
+        state.playing = !state.playing;
+        btnPlay.setAttribute('aria-pressed', String(state.playing));
+        playLabel.textContent = state.playing ? 'PAUSE' : 'PLAY';
+      }
+      btnPlay.addEventListener('click', togglePlay);
+      scrubber.addEventListener('input', (e) => { state.progress = parseFloat(e.target.value); });
+
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.key === 'Escape') {
+          setModalOpen(false);
+          if (state.cinemaMode) toggleCinema(false);
+        } else if (e.key === 'c' || e.key === 'C') setV2xSafety(!state.v2xSafety);
+        else if (e.key === 't' || e.key === 'T') setAutoDemo(!state.autoDemo);
+        else if (e.key === 'h' || e.key === 'H') toggleCinema();
+        else if (e.key === '[') toggleLeftRail();
+        else if (e.key === ']') toggleRightRail();
+        else if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+        else if (e.key === '1') { setAutoDemo(false); applyCameraPreset('sightline', false); }
+        else if (e.key === '2') { setAutoDemo(false); applyCameraPreset('pursuit', false); }
+        else if (e.key === '3') { setAutoDemo(false); applyCameraPreset('isometric', false); }
+        else if (e.key === '4') { setAutoDemo(false); applyCameraPreset('topdown', false); }
+        else if (e.key === '5') { setAutoDemo(false); applyCameraPreset('director', false); }
+      });
+
+      // DOM Tag Elements
+      const tagLos = document.getElementById('tag-los');
+      const tagHidden = document.getElementById('tag-hidden');
+      const tagEgo = document.getElementById('tag-ego');
+      const tagEgoPill = document.getElementById('tag-ego-pill');
+      const tagEgoTxt = document.getElementById('tag-ego-txt');
+      const tagGnb1 = document.getElementById('tag-gnb1');
+      const tagGnb2 = document.getElementById('tag-gnb2');
+      const tagB1 = document.getElementById('tag-b1');
+
+      const losPill = document.getElementById('los-pill');
+      const losPillIco = document.getElementById('los-pill-ico');
+      const losPillTxt = document.getElementById('los-pill-txt');
+      const hoPct = document.getElementById('ho-pct');
+      const hoBar = document.getElementById('ho-bar');
+      const linkTower = document.getElementById('link-tower');
+      const v2xStatusBanner = document.getElementById('v2x-status-banner');
+      const phaseBadge = document.getElementById('phase-badge');
+
+      function updateSpatialTag(worldPt, el, w, h) {
+        const p = project3D(worldPt, w, h);
+        if (p.visible && p.sx > -60 && p.sx < w + 60 && p.sy > -40 && p.sy < h + 40) {
+          el.style.left = `${p.sx}px`;
+          el.style.top = `${p.sy}px`;
+          el.style.opacity = '1';
+        } else {
+          el.style.opacity = '0';
+        }
+      }
+
+      function stepSimulation(dt) {
+        state.time += dt;
+        if (state.playing) {
+          state.progress = (state.progress + dt * 0.04) % 1.0;
+          scrubber.value = state.progress.toFixed(3);
+        }
+
+        // Sync 5-Stage Narrated Judge Story Banner
+        const sIdx = state.progress < 0.20 ? 0
+          : state.progress < 0.40 ? 1
+          : state.progress < 0.60 ? 2
+          : state.progress < 0.78 ? 3
+          : 4;
+        syncStage(sIdx);
+
+        const hiddenPose = evalHiddenCar(state.progress);
+        const egoPose = evalEgoV2xCar(state.progress, state.v2xSafety);
+        const rxPod = { x: hiddenPose.x, y: 1.65, z: hiddenPose.z };
+
+        // LoS Occlusion Check against SE Blind-Corner Skyscraper
+        const occ = checkSeCornerOcclusion(GNB1_POS, rxPod);
+        const w = window.innerWidth, h = window.innerHeight;
+
+        if (occ.occluded) {
+          losPill.className = 'pill pill-crimson';
+          losPillIco.innerHTML = '<use href="#ico-nlos-blocked"/>';
+          losPillTxt.textContent = 'LoS = 0 OCCLUDED';
+          updateSpatialTag(occ.hit, tagLos, w, h);
+        } else {
+          losPill.className = 'pill pill-emerald';
+          losPillIco.innerHTML = '<use href="#ico-los-clear"/>';
+          losPillTxt.textContent = 'LoS = 1 CLEAR';
+          tagLos.style.opacity = '0';
+        }
+
+        // Multipath Geometry
+        const b1Hit = mirrorWallX(GNB1_POS, rxPod, -10);
+        const b2Hit1 = { x: -4.5, y: 16.0, z: -10 };
+        const b2Hit2 = { x: -10, y: 7.5, z: Math.max(11, Math.min(33, hiddenPose.z * 0.78)) };
+        const difEdge = { x: 10, y: 8.2, z: 10 };
+        const scatterPt = { x: -6.2, y: 1.4, z: 15.5 };
+
+        RAY_BUNDLES[1].pts = [GNB1_POS, b1Hit, rxPod];
+        RAY_BUNDLES[2].pts = [GNB1_POS, b2Hit1, b2Hit2, rxPod];
+        RAY_BUNDLES[3].pts = [GNB1_POS, difEdge, rxPod];
+        RAY_BUNDLES[4].pts = [GNB1_POS, scatterPt, rxPod];
+
+        // PC-GAT Estimated Position
+        const errJitter = (state.physicsBias && state.activeModel !== 'mlp') ? 0.52 : 1.75;
+        const estPos = {
+          x: hiddenPose.x + Math.sin(state.time * 2.1) * errJitter,
+          y: 0,
+          z: hiddenPose.z + Math.cos(state.time * 1.7) * errJitter
+        };
+
+        // Proactive Beam Handover Probability
+        const distCorner = Math.hypot(hiddenPose.x - 6.0, hiddenPose.z - 5.0);
+        let hoProb = state.progress < 0.44 ? Math.max(0.08, Math.min(0.96, 1.0 - distCorner / 30)) : 0.96;
+        if (!state.physicsBias || state.activeModel === 'mlp') hoProb = Math.max(0.05, hoProb - 0.08);
+        const hoActive = hoProb >= 0.50;
+        const pct = Math.round(hoProb * 100);
+
+        hoPct.textContent = `${pct}%`;
+        hoBar.style.width = `${pct}%`;
+        linkTower.textContent = hoActive ? 'gNB-2' : 'gNB-1';
+        linkTower.style.color = hoActive ? '#ffb020' : '#00e5ff';
+
+        // V2X Accident Prevention & Safe Gap Telemetry
+        const rawGap = Math.hypot(hiddenPose.x - egoPose.x, hiddenPose.z - egoPose.z);
+        if (state.v2xSafety) {
+          const safeGap = Math.max(14.2, rawGap);
+          v2xStatusBanner.className = 'pill pill-emerald';
+          v2xStatusBanner.textContent = `COLLISION PREVENTED • ${safeGap.toFixed(1)}m SAFE GAP`;
+          tagEgoPill.style.borderColor = '#00e5ff';
+          tagEgoPill.style.color = '#00e5ff';
+          tagEgoTxt.textContent = egoPose.stopped ? 'EGO V2X CAR // SAFELY STOPPED' : (egoPose.braking ? 'EGO V2X CAR // 6G BRAKING' : 'EGO V2X CAR');
+          phaseBadge.className = sIdx === 4 ? 'pill pill-emerald' : 'pill pill-amber';
+          phaseBadge.textContent = sIdx === 4 ? 'V2X SAFE STOP' : (hoActive ? 'PROACTIVE HO' : 'BLIND CORNER');
+        } else {
+          v2xStatusBanner.className = 'pill pill-crimson';
+          v2xStatusBanner.textContent = `BLIND-CORNER COLLISION HAZARD! (${rawGap.toFixed(1)}m)`;
+          tagEgoPill.style.borderColor = '#ffb020';
+          tagEgoPill.style.color = '#ffb020';
+          tagEgoTxt.textContent = 'EGO V2X CAR // NO BLIND ALERT!';
+          phaseBadge.className = 'pill pill-crimson';
+          phaseBadge.textContent = 'COLLISION RISK';
+        }
+
+        // Dynamic Camera Tracking (Street Pursuit / Director Orbit / Cinema Drift)
+        if (state.camMode === 'pursuit') {
+          state.desiredPos = { x: hiddenPose.x - hiddenPose.tx * 14, y: 6.5, z: hiddenPose.z - hiddenPose.tz * 14 };
+          state.desiredTarget = { x: hiddenPose.x, y: 1.6, z: hiddenPose.z };
+        } else if (state.camMode === 'director' || state.cinemaMode) {
+          const ang = Math.PI * 0.72 + Math.sin(state.time * 0.14) * 0.48;
+          state.desiredPos = { x: 2 + Math.cos(ang) * 54, y: 31, z: 4 + Math.sin(ang) * 54 };
+          state.desiredTarget = { x: hiddenPose.x * 0.35, y: 3.0, z: hiddenPose.z * 0.35 };
+        }
+
+        const dx = state.desiredPos.x - state.desiredTarget.x;
+        const dy = state.desiredPos.y - state.desiredTarget.y;
+        const dz = state.desiredPos.z - state.desiredTarget.z;
+        const radXZ = Math.hypot(dx, dz) * state.zoomScale;
+        const baseYaw = Math.atan2(dz, dx) + state.yawOffset;
+
+        const targetCam = {
+          x: state.desiredTarget.x + Math.cos(baseYaw) * radXZ,
+          y: Math.max(2.5, state.desiredTarget.y + dy * state.zoomScale + state.pitchOffset * 34),
+          z: state.desiredTarget.z + Math.sin(baseYaw) * radXZ
+        };
+
+        state.camPos.x += (targetCam.x - state.camPos.x) * 0.1;
+        state.camPos.y += (targetCam.y - state.camPos.y) * 0.1;
+        state.camPos.z += (targetCam.z - state.camPos.z) * 0.1;
+        state.camTarget.x += (state.desiredTarget.x - state.camTarget.x) * 0.12;
+        state.camTarget.y += (state.desiredTarget.y - state.camTarget.y) * 0.12;
+        state.camTarget.z += (state.desiredTarget.z - state.camTarget.z) * 0.12;
+
+        // Project 3D Spatial Callout Pills
+        updateSpatialTag({ x: hiddenPose.x, y: 2.3, z: hiddenPose.z }, tagHidden, w, h);
+        updateSpatialTag({ x: egoPose.x, y: 2.3, z: egoPose.z }, tagEgo, w, h);
+        updateSpatialTag({ x: GNB1_POS.x, y: GNB1_POS.y + 1.5, z: GNB1_POS.z }, tagGnb1, w, h);
+        updateSpatialTag({ x: GNB2_POS.x, y: GNB2_POS.y + 1.5, z: GNB2_POS.z }, tagGnb2, w, h);
+        updateSpatialTag(b1Hit, tagB1, w, h);
+
+        // Render 3D Viewport + PDP Oscilloscope + PC-GAT Radar + Film Grain
+        render3DScene(hiddenPose, egoPose, estPos, occ, hoActive, b1Hit);
+        renderPDP(occ.occluded);
+        renderRadar(hiddenPose, egoPose, estPos);
+        renderFilmGrain();
+      }
+
+      let lastNow = performance.now();
+      function frameLoop(now) {
+        requestAnimationFrame(frameLoop);
+        const dt = Math.min((now - lastNow) / 1000, 0.1);
+        lastNow = now;
+        stepSimulation(dt);
+      }
+      requestAnimationFrame(frameLoop);
+    })();
+  </script>
+</body>
+</html>
